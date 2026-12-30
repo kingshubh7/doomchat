@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DoomChat</string>
+    <string name="notif_channel_messages">DoomChat Messages</string>
+    <string name="notif_channel_sos">Emergency SOS Alerts</string>
+    <string name="notif_channel_status">DoomChat Service Status</string>
+</resources>
