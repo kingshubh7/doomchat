@@ -2,6 +2,8 @@ package com.jarvis.meshchat.ui;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Color;
@@ -25,6 +27,7 @@ import com.jarvis.meshchat.MeshApp;
 import com.jarvis.meshchat.call.WalkieTalkieEngine;
 import com.jarvis.meshchat.mesh.MeshRouter;
 import com.jarvis.meshchat.mesh.MeshService;
+import com.jarvis.meshchat.mesh.TorMeshTransport;
 import com.jarvis.meshchat.model.AppTheme;
 import com.jarvis.meshchat.model.Channel;
 import com.jarvis.meshchat.model.ChatMessage;
@@ -985,8 +988,7 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
 
     /* JADX INFO: renamed from: lambda$makePeerCard$24$com-jarvis-meshchat-ui-MainActivity, reason: not valid java name */
     /* synthetic */ void m212lambda$makePeerCard$24$comjarvismeshchatuiMainActivity(Peer peer, DialogInterface dialogInterface, int i) {
-        peer.blocked = !peer.blocked;
-        this.app.db.upsertPeer(peer);
+        this.app.router.setPeerBlocked(peer.nodeId, peer.nickname, !peer.blocked);
         renderTab(2);
     }
 
@@ -1212,6 +1214,88 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         });
         linearLayoutMakeCard6.addView(buttonStyledButton10);
         linearLayout.addView(linearLayoutMakeCard6);
+        addSpacer(linearLayout, 14);
+        addSectionLabel(linearLayout, Lang.tr("BLOCKED PEERS", "ब्लॉक किए गए पीयर्स"));
+        LinearLayout blockedCard = makeCard();
+        final List<Peer> blockedPeers = this.app.router.getBlockedPeers();
+        TextView blockedInfo = new TextView(this);
+        if (blockedPeers.isEmpty()) {
+            blockedInfo.setText(Lang.tr(
+                    "No blocked peers. Peers you block stay listed here even after deleting their chat.",
+                    "कोई पीयर ब्लॉक नहीं है। चैट डिलीट करने के बाद भी ब्लॉक किए गए पीयर्स यहाँ दिखते रहेंगे।"));
+        } else {
+            blockedInfo.setText(Lang.tr(
+                    blockedPeers.size() + " blocked peer(s). They can't message or call you (SOS still passes through).",
+                    blockedPeers.size() + " पीयर ब्लॉक हैं। ये आपको मैसेज या कॉल नहीं कर सकते (SOS फिर भी आएगा)।"));
+        }
+        blockedInfo.setTextColor(this.theme.textSecondary);
+        blockedInfo.setTextSize(12.0f);
+        blockedInfo.setLineSpacing(0.0f, 1.3f);
+        blockedCard.addView(blockedInfo);
+        addSpacer(blockedCard, 10);
+        Button manageBlockedBtn = styledButton(
+                Lang.tr("Manage Blocked Peers (" + blockedPeers.size() + ")", "ब्लॉक किए गए पीयर्स देखें (" + blockedPeers.size() + ")"),
+                this.theme.surface,
+                blockedPeers.isEmpty() ? this.theme.textSecondary : this.theme.textPrimary);
+        manageBlockedBtn.setOnClickListener(view2 -> showBlockedPeersDialog(blockedPeers));
+        blockedCard.addView(manageBlockedBtn);
+        linearLayout.addView(blockedCard);
+        addSpacer(linearLayout, 14);
+        addSectionLabel(linearLayout, Lang.tr("HYBRID / ONLINE P2P (TOR)", "हाइब्रिड / ऑनलाइन P2P (Tor)"));
+        LinearLayout hybridCard = makeCard();
+        String hybridMode = this.app.prefs.getHybridMode();
+        String myOnion = this.app.prefs.getMyOnionAddress();
+        int onionPeerCount = this.app.router.getOnlineOnionPeerCount();
+        String torStatusLine;
+        if ("OFFLINE".equals(hybridMode)) {
+            torStatusLine = Lang.tr("⚪ Mode: OFFLINE ONLY (BLE/LAN mesh)", "⚪ मोड: सिर्फ़ ऑफ़लाइन (BLE/LAN मेश)");
+        } else if (this.app.router.isTorActive()) {
+            torStatusLine = Lang.tr("🟢 Tor P2P Active (SOCKS " + this.app.prefs.getTorSocksPort() + ")", "🟢 Tor P2P चालू है (SOCKS " + this.app.prefs.getTorSocksPort() + ")");
+        } else if (this.app.router.isTorInternetAvailable()) {
+            torStatusLine = Lang.tr("🟡 Internet OK — Tor not running in Termux", "🟡 इंटरनेट चालू — Termux में Tor बंद है");
+        } else {
+            torStatusLine = Lang.tr("⚪ Offline — Auto fallback to BLE/LAN mesh", "⚪ ऑफ़लाइन — अपने-आप BLE/LAN मेश चालू");
+        }
+        TextView hybridInfo = new TextView(this);
+        hybridInfo.setText(torStatusLine
+                + "\n" + Lang.tr("Mode: ", "मोड: ") + hybridMode
+                + " • " + Lang.tr("Online peers: ", "ऑनलाइन पीयर्स: ") + onionPeerCount
+                + "\n" + Lang.tr("My .onion: ", "मेरा .onion: ") + (myOnion.isEmpty() ? Lang.tr("Not set yet", "अभी सेट नहीं") : myOnion)
+                + "\n" + Lang.tr("Zero central server. Data stays only on your phone.", "कोई सेंट्रल सर्वर नहीं। पूरा डेटा सिर्फ़ फ़ोन में रहता है।"));
+        hybridInfo.setTextColor(this.theme.textSecondary);
+        hybridInfo.setTextSize(12.0f);
+        hybridInfo.setLineSpacing(0.0f, 1.3f);
+        hybridCard.addView(hybridInfo);
+        addSpacer(hybridCard, 10);
+        Button hybridModeBtn = styledButton(Lang.tr("Switch Mode: " + hybridMode, "मोड बदलें: " + hybridMode), this.theme.accent, this.theme.accentText);
+        hybridModeBtn.setOnClickListener(view2 -> showHybridModeDialog());
+        hybridCard.addView(hybridModeBtn);
+        addSpacer(hybridCard, 8);
+        Button setOnionBtn = styledButton(myOnion.isEmpty() ? Lang.tr("Set My .onion Address", "अपना .onion पता सेट करें") : Lang.tr("Update My .onion Address", "अपना .onion पता बदलें"), this.theme.surface, this.theme.textPrimary);
+        setOnionBtn.setOnClickListener(view2 -> showSetMyOnionDialog());
+        hybridCard.addView(setOnionBtn);
+        addSpacer(hybridCard, 8);
+        Button copyInviteBtn = styledButton(Lang.tr("Copy My Online Invite Link", "अपना ऑनलाइन इनवाइट कॉपी करें"), this.theme.surface, this.theme.textPrimary);
+        copyInviteBtn.setOnClickListener(view2 -> copyMyOnionInvite());
+        hybridCard.addView(copyInviteBtn);
+        addSpacer(hybridCard, 8);
+        Button addPeerBtn = styledButton(Lang.tr("Add Online Peer (.onion Invite)", "ऑनलाइन पीयर जोड़ें (.onion इनवाइट)"), this.theme.surface, this.theme.textPrimary);
+        addPeerBtn.setOnClickListener(view2 -> showAddOnlinePeerDialog());
+        hybridCard.addView(addPeerBtn);
+        addSpacer(hybridCard, 8);
+        Button pingTorBtn = styledButton(Lang.tr("Check Tor & Ping Online Peers", "Tor जाँचें और ऑनलाइन पीयर्स को पिंग करें"), this.theme.surface, this.theme.textPrimary);
+        pingTorBtn.setOnClickListener(view2 -> {
+            this.app.router.triggerTorProbe();
+            if (this.app.router.isTorActive()) {
+                this.app.router.onTorBecameActive();
+                Toast.makeText(this, Lang.tr("Tor active — pinged online peers!", "Tor चालू है — ऑनलाइन पीयर्स को पिंग भेजा गया!"), 0).show();
+            } else {
+                Toast.makeText(this, Lang.tr("Tor proxy not detected on 127.0.0.1:" + this.app.prefs.getTorSocksPort() + ". Start scripts/doomchat-tor.sh in Termux.", "127.0.0.1:" + this.app.prefs.getTorSocksPort() + " पर Tor नहीं मिला। Termux में scripts/doomchat-tor.sh चलाएँ।"), 1).show();
+            }
+            renderTab(3);
+        });
+        hybridCard.addView(pingTorBtn);
+        linearLayout.addView(hybridCard);
         addSpacer(linearLayout, 14);
         addSectionLabel(linearLayout, "EMERGENCY / PANIC WIPE");
         LinearLayout linearLayoutMakeCard7 = makeCard();
@@ -2073,6 +2157,133 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         this.app.prefs.setChatLocked((String) list.get(i), false);
         Toast.makeText(this, "Unlocked!", 0).show();
         renderTab(this.currentTab);
+    }
+
+    private void showBlockedPeersDialog(final List<Peer> blockedPeers) {
+        if (blockedPeers == null || blockedPeers.isEmpty()) {
+            Toast.makeText(this, Lang.tr("No blocked peers", "कोई पीयर ब्लॉक नहीं है"), 0).show();
+            return;
+        }
+        String[] labels = new String[blockedPeers.size()];
+        for (int i = 0; i < blockedPeers.size(); i++) {
+            Peer p = blockedPeers.get(i);
+            String name = (p.nickname == null || p.nickname.isEmpty()) ? p.nodeId : p.nickname;
+            labels[i] = "🚫 " + name + " (" + p.nodeId + ")";
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(Lang.tr("Blocked Peers", "ब्लॉक किए गए पीयर्स"))
+                .setItems(labels, (d, idx) -> {
+                    final Peer selected = blockedPeers.get(idx);
+                    final String name = (selected.nickname == null || selected.nickname.isEmpty()) ? selected.nodeId : selected.nickname;
+                    new AlertDialog.Builder(this)
+                            .setTitle(Lang.tr("Unblock " + name + "?", name + " को अनब्लॉक करें?"))
+                            .setMessage(Lang.tr(
+                                    "Node ID: " + selected.nodeId + "\nThey will be able to message and call you again (under your Network Privacy Mode).",
+                                    "Node ID: " + selected.nodeId + "\nवे आपके नेटवर्क प्राइवेसी मोड के अनुसार फिर से मैसेज और कॉल कर पाएंगे।"))
+                            .setPositiveButton(Lang.tr("Unblock", "अनब्लॉक करें"), (d2, w2) -> {
+                                this.app.router.setPeerBlocked(selected.nodeId, name, false);
+                                Toast.makeText(this, Lang.tr(name + " unblocked", name + " अनब्लॉक हो गया"), 0).show();
+                                renderTab(3);
+                            })
+                            .setNegativeButton(Lang.tr("Cancel", "रद्द करें"), null)
+                            .show();
+                })
+                .setNegativeButton(Lang.tr("Close", "बंद करें"), null)
+                .show();
+    }
+
+    private void showHybridModeDialog() {
+        final String[] modes = {"AUTO", "OFFLINE", "ONLINE"};
+        String[] labels = {
+                Lang.tr("AUTO (Hybrid) — Tor online, auto fallback to BLE/LAN", "AUTO (हाइब्रिड) — ऑनलाइन Tor, वरना अपने-आप BLE/LAN"),
+                Lang.tr("OFFLINE ONLY — BLE + Wi-Fi/LAN mesh only", "सिर्फ़ ऑफ़लाइन — केवल BLE + Wi-Fi/LAN मेश"),
+                Lang.tr("ONLINE ONLY — Tor P2P over internet only", "सिर्फ़ ऑनलाइन — केवल इंटरनेट Tor P2P")
+        };
+        String current = this.app.prefs.getHybridMode();
+        int checked = 0;
+        for (int i = 0; i < modes.length; i++) {
+            if (modes[i].equals(current)) {
+                checked = i;
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(Lang.tr("Hybrid Network Mode", "हाइब्रिड नेटवर्क मोड"))
+                .setSingleChoiceItems(labels, checked, (d, idx) -> {
+                    this.app.prefs.setHybridMode(modes[idx]);
+                    MeshService.refreshTransports(this);
+                    Toast.makeText(this, Lang.tr("Mode set to " + modes[idx], "मोड सेट हुआ: " + modes[idx]), 0).show();
+                    d.dismiss();
+                    renderTab(3);
+                })
+                .setNegativeButton(Lang.tr("Cancel", "रद्द करें"), null)
+                .show();
+    }
+
+    private void showSetMyOnionDialog() {
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("xxxx.onion:45690");
+        input.setText(this.app.prefs.getMyOnionAddress());
+        new AlertDialog.Builder(this)
+                .setTitle(Lang.tr("My Termux Tor .onion Address", "मेरा Termux Tor .onion पता"))
+                .setMessage(Lang.tr(
+                        "Run scripts/doomchat-tor.sh in Termux, then paste the printed .onion:45690 address here.",
+                        "Termux में scripts/doomchat-tor.sh चलाएँ और मिला हुआ .onion:45690 पता यहाँ पेस्ट करें।"))
+                .setView(input)
+                .setPositiveButton(Lang.tr("Save", "सेव करें"), (d, w) -> {
+                    String raw = input.getText().toString().trim();
+                    if (raw.isEmpty()) {
+                        this.app.prefs.setMyOnionAddress("");
+                        Toast.makeText(this, Lang.tr(".onion address cleared", ".onion पता हटाया गया"), 0).show();
+                        renderTab(3);
+                        return;
+                    }
+                    String norm = TorMeshTransport.normalizeOnionAddress(raw);
+                    if (norm == null) {
+                        Toast.makeText(this, Lang.tr("Invalid .onion address", "गलत .onion पता"), 1).show();
+                        return;
+                    }
+                    this.app.prefs.setMyOnionAddress(norm);
+                    Toast.makeText(this, Lang.tr("Saved: " + norm, "सेव हो गया: " + norm), 0).show();
+                    renderTab(3);
+                })
+                .setNegativeButton(Lang.tr("Cancel", "रद्द करें"), null)
+                .show();
+    }
+
+    private void copyMyOnionInvite() {
+        String invite = this.app.router.buildMyOnionInvite();
+        if (invite == null) {
+            Toast.makeText(this, Lang.tr("Set your .onion address first!", "पहले अपना .onion पता सेट करें!"), 1).show();
+            return;
+        }
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("DoomChat Online Invite", invite));
+            Toast.makeText(this, Lang.tr("Online invite copied!", "ऑनलाइन इनवाइट कॉपी हो गया!"), 0).show();
+        }
+    }
+
+    private void showAddOnlinePeerDialog() {
+        final EditText input = new EditText(this);
+        input.setHint("doomchat://onion?id=...");
+        new AlertDialog.Builder(this)
+                .setTitle(Lang.tr("Add Online Peer (.onion)", "ऑनलाइन पीयर जोड़ें (.onion)"))
+                .setMessage(Lang.tr(
+                        "Paste your friend's DoomChat online invite link. Verify their safety fingerprint before sharing sensitive info.",
+                        "अपने दोस्त का DoomChat ऑनलाइन इनवाइट लिंक पेस्ट करें। संवेदनशील जानकारी से पहले सेफ़्टी फ़िंगरप्रिंट ज़रूर मिलाएँ।"))
+                .setView(input)
+                .setPositiveButton(Lang.tr("Add Peer", "पीयर जोड़ें"), (d, w) -> {
+                    Peer p = this.app.router.addOrUpdateOnlinePeerFromInvite(input.getText().toString());
+                    if (p == null) {
+                        Toast.makeText(this, Lang.tr("Invalid invite or key mismatch!", "गलत इनवाइट या की मैच नहीं हुई!"), 1).show();
+                        return;
+                    }
+                    Toast.makeText(this, Lang.tr("Added " + p.nickname + " (FP: " + p.fingerprint + ")", p.nickname + " जुड़ गया (FP: " + p.fingerprint + ")"), 1).show();
+                    renderTab(3);
+                })
+                .setNegativeButton(Lang.tr("Cancel", "रद्द करें"), null)
+                .show();
     }
 
     @Override // com.jarvis.meshchat.mesh.MeshRouter.MeshListener

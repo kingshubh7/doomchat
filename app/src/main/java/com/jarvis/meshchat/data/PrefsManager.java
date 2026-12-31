@@ -137,6 +137,49 @@ public class PrefsManager {
         this.sp.edit().putBoolean("lan_enabled", enabled).apply();
     }
 
+    // --- Hybrid / Zero-Server Tor P2P settings ---
+
+    /** Returns "AUTO" (hybrid), "OFFLINE" (BLE/LAN only), or "ONLINE" (Tor only). */
+    public String getHybridMode() {
+        String mode = this.sp.getString("hybrid_mode", "AUTO");
+        if (!"AUTO".equals(mode) && !"OFFLINE".equals(mode) && !"ONLINE".equals(mode)) {
+            return "AUTO";
+        }
+        return mode;
+    }
+
+    public void setHybridMode(String mode) {
+        if (!"AUTO".equals(mode) && !"OFFLINE".equals(mode) && !"ONLINE".equals(mode)) {
+            mode = "AUTO";
+        }
+        this.sp.edit().putString("hybrid_mode", mode).apply();
+    }
+
+    public boolean isTorEnabled() {
+        return !"OFFLINE".equals(getHybridMode());
+    }
+
+    public String getMyOnionAddress() {
+        return this.sp.getString("my_onion_addr", "");
+    }
+
+    public void setMyOnionAddress(String onionAddr) {
+        this.sp.edit().putString("my_onion_addr", onionAddr == null ? "" : onionAddr.trim().toLowerCase()).apply();
+    }
+
+    public int getTorSocksPort() {
+        return this.sp.getInt("tor_socks_port", 9050);
+    }
+
+    public void setTorSocksPort(int port) {
+        int safe = (port >= 1 && port <= 65535) ? port : 9050;
+        this.sp.edit().putInt("tor_socks_port", safe).apply();
+    }
+
+    public int getTorListenPort() {
+        return this.sp.getInt("tor_listen_port", 45690);
+    }
+
     public boolean isNotificationsEnabled() {
         return this.sp.getBoolean("notifs_enabled", true);
     }

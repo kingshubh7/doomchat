@@ -45,6 +45,12 @@ All major security, reliability, and performance upgrades have been implemented 
 - **`ShareEngine.java` & `ShareActivity.java`**: 30s socket timeouts, non-negative size & filename sanitization, `AtomicBoolean` transfer lock, debounced peer refresh.
 - **`UiUtils.java`, `RadarView.java`, `NotificationHelper.java`, `MeshService.java`, `MainActivity.java`, `ChatActivity.java`**: Two-pass `inSampleSize` image decoding, cached `SweepGradient`, old channel deletion & collision-free SOS IDs, `WakeLock` renewal, debounced tab refresh + `pttPressed` guard + `onPause()` TX stop, `REQ_PTT_AUDIO` handling, off-UI-thread media/file processing (no double-GZIP), `getLatestMessages()` read receipts, contact-card locked-network check.
 
+## What's New in `v2.14.0`
+- **In-chat `Block Peer` / `Unblock Peer` (`ChatActivity`)** — Added directly inside the DM 3-dot (`⋮`) menu below `Clear Chat History`, with confirmation dialog and `🚫 Blocked` chat subtitle.
+- **`BLOCKED PEERS` in Settings (`MainActivity`, `MeshRouter`)** — Lists all blocked peers even after deleting their chat history, with one-tap confirmation to unblock. Unified `setPeerBlocked()` also clears `authorized`/`pendingRequest`.
+- **Zero-Server Hybrid Tor P2P (`TorMeshTransport`, `MeshService`, `MeshDatabase` v4)** — Optional loopback-only Tor SOCKS5 (`127.0.0.1:9050`) + v3 Onion Service (`127.0.0.1:45690`) transport with `AUTO` (hybrid online ↔ offline BLE/LAN fallback), `OFFLINE`, and `ONLINE` modes, signed `.onion` discovery in `HELLO`, and TOFU-pinned `doomchat://onion?...` invites.
+- **Termux helper kit (`scripts/doomchat-tor.sh`, `scripts/TERMUX_GUIDE.md`)** — Sets up local-only Tor in Termux and prints your `.onion:45690` address.
+
 ## Compiling `app/` into a New APK
 To compile the hardened Java source (`app/src/main/java/`) into a new APK directly on Termux or PC:
 1. Place an official Android SDK `android.jar` (API 34 or 35) at `sdk/android.jar` (or set `ANDROID_JAR=/path/to/android.jar`).

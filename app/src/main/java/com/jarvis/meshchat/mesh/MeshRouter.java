@@ -1,5 +1,6 @@
 package com.jarvis.meshchat.mesh;
 
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
@@ -58,6 +59,8 @@ public class MeshRouter {
     private final MeshApp app;
     private BleMeshTransport bleTransport;
     private LanMeshTransport lanTransport;
+    private TorMeshTransport torTransport;
+    private volatile long lastTorHelloBroadcastMs = 0L;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Handler relayHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService ioExecutor = Executors.newCachedThreadPool();
@@ -166,9 +169,123 @@ public class MeshRouter {
         this.relayHandler.postDelayed(this.nackWatchdog, 2500L);
     }
 
-    public void attachTransports(BleMeshTransport ble, LanMeshTransport lan) {
+    public void attachTransports(BleMeshTransport ble, LanMeshTransport lan, TorMeshTransport tor) {
         this.bleTransport = ble;
         this.lanTransport = lan;
+        this.torTransport = tor;
+    }
+
+    public boolean isTorActive() {
+        return this.torTransport != null && app.prefs.isTorEnabled() && this.torTransport.isTorActive();
+    }
+
+    public boolean isTorInternetAvailable() {
+        return this.torTransport != null && this.torTransport.isInternetAvailable();
+    }
+
+    public boolean isTorProxyReady() {
+        return this.torTransport != null && this.torTransport.isTorProxyReady();
+    }
+
+    public void triggerTorProbe() {
+        if (this.torTransport != null) {
+            this.torTransport.triggerProbeNow();
+        }
+    }
+
+    public void onTorBecameActive() {
+        this.lastTorHelloBroadcastMs = 0L;
+        sendHelloBeacon();
+        flushOutbox();
+        notifyStatusChanged();
+    }
+
+    public int getOnlineOnionPeerCount() {
+        int count = 0;
+        for (Peer p : this.livePeers.values()) {
+            if (!p.blocked && p.onionAddress != null && !p.onionAddress.isEmpty()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public String buildMyOnionInvite() {
+        String norm = TorMeshTransport.normalizeOnionAddress(app.prefs.getMyOnionAddress());
+        if (norm == null) {
+            return null;
+        }
+        return new Uri.Builder()
+                .scheme("doomchat")
+                .authority("onion")
+                .appendQueryParameter("id", app.prefs.getNodeId())
+                .appendQueryParameter("name", app.prefs.getNickname())
+                .appendQueryParameter("key", app.crypto.getPublicKeyBase64())
+                .appendQueryParameter("onion", norm)
+                .build()
+                .toString();
+    }
+
+    public Peer addOrUpdateOnlinePeerFromInvite(String inviteRaw) {
+        if (inviteRaw == null || inviteRaw.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            Uri uri = Uri.parse(inviteRaw.trim());
+            if (!"doomchat".equalsIgnoreCase(uri.getScheme()) || !"onion".equalsIgnoreCase(uri.getHost())) {
+                return null;
+            }
+            String nodeId = uri.getQueryParameter("id");
+            String name = uri.getQueryParameter("name");
+            String key = uri.getQueryParameter("key");
+            String onion = TorMeshTransport.normalizeOnionAddress(uri.getQueryParameter("onion"));
+            if (nodeId == null || nodeId.trim().isEmpty() || nodeId.trim().equals(app.prefs.getNodeId()) || onion == null) {
+                return null;
+            }
+            nodeId = nodeId.trim();
+            Peer peer = getPeer(nodeId);
+            if (peer == null) {
+                peer = new Peer(nodeId, name == null ? nodeId : name.trim());
+            } else if (name != null && !name.trim().isEmpty()) {
+                peer.nickname = name.trim();
+            }
+            peer.onionAddress = onion;
+            if (key != null && !key.trim().isEmpty()) {
+                String cleanKey = key.trim();
+                // TOFU key pinning: refuse silent key overwrite if already pinned
+                if (peer.publicKey == null || peer.publicKey.isEmpty()) {
+                    peer.publicKey = cleanKey;
+                    peer.fingerprint = CryptoManager.fingerprintOf(cleanKey);
+                } else if (!peer.publicKey.equals(cleanKey)) {
+                    Log.w(TAG, "Refused online invite key change for peer " + nodeId);
+                    return null;
+                }
+            }
+            if (peer.transport == null || "RELAY".equals(peer.transport)) {
+                peer.transport = "TOR";
+            } else if (!peer.transport.contains("TOR")) {
+                peer.transport = peer.transport + "+TOR";
+            }
+            livePeers.put(nodeId, peer);
+            app.db.upsertPeer(peer);
+            notifyPeersChanged();
+            if (isTorActive()) {
+                sendHelloBeaconToOnion(peer.onionAddress);
+                flushOutbox();
+            }
+            return peer;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public void sendHelloBeaconToOnion(String onionAddr) {
+        if (!isTorActive() || !TorMeshTransport.isValidOnion(onionAddr)) {
+            return;
+        }
+        MeshPacket pkt = buildHelloPacket();
+        this.seenIds.add(pkt.packetId);
+        this.torTransport.sendToOnion(onionAddr, pkt.toJsonString(), null);
     }
 
     public void addListener(MeshListener l) {
@@ -276,11 +393,24 @@ public class MeshRouter {
         int online = getOnlinePeerCount();
         int bleCount = bleTransport != null ? bleTransport.getConnectedCount() : 0;
         int lanCount = lanTransport != null ? lanTransport.getConnectedCount() : 0;
+        int torCount = torTransport != null ? torTransport.getConnectedCount() : 0;
+        String mode = app.prefs.getHybridMode();
+        boolean torOn = isTorActive();
         if (online > 0) {
             return online + " peer" + (online > 1 ? "s" : "")
-                    + " online (BLE:" + bleCount + " LAN:" + lanCount + ")";
+                    + " online (BLE:" + bleCount + " LAN:" + lanCount
+                    + (torOn ? " TOR:" + torCount : "") + ")";
         }
-        return app.prefs.isMeshRunning() ? "Scanning offline mesh..." : "Mesh paused";
+        if (!app.prefs.isMeshRunning()) {
+            return "Mesh paused";
+        }
+        if ("ONLINE".equals(mode)) {
+            return torOn ? "Online P2P (Tor ready)" : "Online mode — waiting for Tor...";
+        }
+        if (torOn) {
+            return "Hybrid: Tor ready • Scanning mesh...";
+        }
+        return "Scanning offline mesh...";
     }
 
     public int getActiveSosReachCount() {
@@ -299,6 +429,21 @@ public class MeshRouter {
                 out.add(p);
             }
         }
+        return out;
+    }
+
+    public List<Peer> getBlockedPeers() {
+        List<Peer> out = new ArrayList<>();
+        for (Peer p : this.livePeers.values()) {
+            if (p.blocked) {
+                out.add(p);
+            }
+        }
+        out.sort((a, b) -> {
+            String na = a.nickname == null ? "" : a.nickname;
+            String nb = b.nickname == null ? "" : b.nickname;
+            return na.compareToIgnoreCase(nb);
+        });
         return out;
     }
 
@@ -361,11 +506,29 @@ public class MeshRouter {
         markSeenAndBroadcast(pkt, null);
     }
 
+    public void setPeerBlocked(String peerId, String fallbackName, boolean blocked) {
+        if (peerId == null || peerId.isEmpty()) {
+            return;
+        }
+        Peer p = getPeer(peerId);
+        if (p == null) {
+            p = new Peer(peerId, fallbackName);
+        }
+        p.blocked = blocked;
+        if (blocked) {
+            p.authorized = false;
+            p.pendingRequest = false;
+        }
+        livePeers.put(peerId, p);
+        app.db.upsertPeer(p);
+        notifyPeersChanged();
+    }
+
     private void signPacket(MeshPacket pkt) {
         pkt.signature = app.crypto.sign(pkt.signingInput());
     }
 
-    public void sendHelloBeacon() {
+    private MeshPacket buildHelloPacket() {
         MeshPacket pkt = new MeshPacket();
         pkt.type = MeshPacket.TYPE_HELLO;
         pkt.originId = app.prefs.getNodeId();
@@ -375,8 +538,16 @@ public class MeshRouter {
         pkt.ttl = 3;
         pkt.extra = app.crypto.getPublicKeyBase64();
         pkt.payload = "v3|" + app.prefs.getNetworkPrivacyMode() + "|" + app.prefs.getStatusTag();
+        String myOnion = TorMeshTransport.normalizeOnionAddress(app.prefs.getMyOnionAddress());
+        if (myOnion != null) {
+            pkt.onion = myOnion;
+        }
         signPacket(pkt);
-        markSeenAndBroadcast(pkt, null);
+        return pkt;
+    }
+
+    public void sendHelloBeacon() {
+        markSeenAndBroadcast(buildHelloPacket(), null);
     }
 
     private boolean encryptPacketPayload(MeshPacket pkt, String convId, String plaintext) {
@@ -472,7 +643,15 @@ public class MeshRouter {
         }
 
         signPacket(pkt);
-        if (convId.startsWith("dm:") && getOnlinePeerCount() == 0) {
+        boolean shouldQueue = false;
+        if (convId.startsWith("dm:")) {
+            Peer targetPeer = getPeer(pkt.targetId);
+            boolean hasOnion = targetPeer != null && targetPeer.onionAddress != null && !targetPeer.onionAddress.isEmpty();
+            if (getOnlinePeerCount() == 0 || (hasOnion && !isTorActive())) {
+                shouldQueue = true;
+            }
+        }
+        if (shouldQueue) {
             msg.status = ChatMessage.STATUS_PENDING;
             app.db.enqueueOutbox(pkt.packetId, pkt.targetId, pkt.toJsonString());
         }
@@ -480,7 +659,11 @@ public class MeshRouter {
         notifyMessageReceived(msg);
         markSeenAndBroadcast(pkt, null);
         String json = pkt.toJsonString();
-        relayHandler.postDelayed(() -> broadcastRaw(json, null), 2500L);
+        relayHandler.postDelayed(() -> {
+            if (!isTorActive()) {
+                broadcastOfflineRaw(json, null);
+            }
+        }, 2500L);
         return msg;
     }
 
@@ -1161,10 +1344,16 @@ public class MeshRouter {
             if (peer.transport == null || "RELAY".equals(peer.transport)) {
                 peer.transport = transport;
             } else if (!peer.transport.contains(transport)) {
-                peer.transport = "BLE+LAN";
+                peer.transport = peer.transport + "+" + transport;
             }
         }
         if (MeshPacket.TYPE_HELLO.equals(pkt.type)) {
+            if (pkt.onion != null && !pkt.onion.isEmpty()) {
+                String normOnion = TorMeshTransport.normalizeOnionAddress(pkt.onion);
+                if (normOnion != null) {
+                    peer.onionAddress = normOnion;
+                }
+            }
             if (pkt.extra != null && !pkt.extra.isEmpty()) {
                 // TOFU key pinning: never silently overwrite an existing peer's public key
                 if (peer.publicKey == null || peer.publicKey.isEmpty()) {
@@ -1542,11 +1731,23 @@ public class MeshRouter {
 
     private void markSeenAndBroadcast(MeshPacket pkt, String excludeAddr) {
         this.seenIds.add(pkt.packetId);
-        broadcastRaw(pkt.toJsonString(), excludeAddr);
+        broadcastPacket(pkt, pkt.toJsonString(), excludeAddr);
     }
 
     private void broadcastRaw(String json, String excludeAddr) {
+        MeshPacket pkt = MeshPacket.fromJsonString(json);
+        if (pkt != null) {
+            broadcastPacket(pkt, json, excludeAddr);
+        } else {
+            broadcastOfflineRaw(json, excludeAddr);
+        }
+    }
+
+    private void broadcastOfflineRaw(String json, String excludeAddr) {
         if (!app.prefs.isMeshRunning()) {
+            return;
+        }
+        if ("ONLINE".equals(app.prefs.getHybridMode())) {
             return;
         }
         if (lanTransport != null && app.prefs.isLanEnabled()) {
@@ -1554,6 +1755,82 @@ public class MeshRouter {
         }
         if (bleTransport != null && app.prefs.isBleEnabled()) {
             bleTransport.broadcastPacket(json, excludeAddr);
+        }
+    }
+
+    private void broadcastPacket(MeshPacket pkt, String json, String excludeAddr) {
+        if (!app.prefs.isMeshRunning()) {
+            return;
+        }
+        String mode = app.prefs.getHybridMode();
+        boolean isSos = MeshPacket.TYPE_SOS.equals(pkt.type) || MeshPacket.TYPE_SOS_ACK.equals(pkt.type);
+        boolean isHello = MeshPacket.TYPE_HELLO.equals(pkt.type);
+        boolean isTargeted = pkt.targetId != null && !pkt.targetId.isEmpty() && !"*".equals(pkt.targetId);
+        boolean torActive = this.torTransport != null && !"OFFLINE".equals(mode) && this.torTransport.isTorActive();
+
+        // 1. Targeted packet (DM / ACK / READ / AUTH / FILE): prefer Tor when online & peer has .onion
+        if (isTargeted && !isSos) {
+            Peer targetPeer = livePeers.get(pkt.targetId);
+            String onion = targetPeer != null ? TorMeshTransport.normalizeOnionAddress(targetPeer.onionAddress) : null;
+            if (torActive && onion != null) {
+                boolean queued = this.torTransport.sendToOnion(onion, json, () -> {
+                    if (MeshPacket.TYPE_DM.equals(pkt.type)) {
+                        app.db.enqueueOutbox(pkt.packetId, pkt.targetId, json);
+                    }
+                    if ("AUTO".equals(mode)) {
+                        broadcastOfflineRaw(json, excludeAddr);
+                    }
+                });
+                if (queued) {
+                    return;
+                }
+            }
+            if (!"ONLINE".equals(mode)) {
+                broadcastOfflineRaw(json, excludeAddr);
+            }
+            return;
+        }
+
+        // 2. SOS always uses every available transport (Tor + BLE + LAN)
+        if (isSos) {
+            if (lanTransport != null && app.prefs.isLanEnabled()) {
+                lanTransport.broadcastPacket(json, excludeAddr);
+            }
+            if (bleTransport != null && app.prefs.isBleEnabled()) {
+                bleTransport.broadcastPacket(json, excludeAddr);
+            }
+            if (torActive) {
+                broadcastOverTorPeers(json);
+            }
+            return;
+        }
+
+        // 3. Broadcasts (HELLO / channels / nearby)
+        if (!"ONLINE".equals(mode)) {
+            broadcastOfflineRaw(json, excludeAddr);
+        }
+        if (torActive) {
+            if (isHello) {
+                long now = System.currentTimeMillis();
+                if (now - this.lastTorHelloBroadcastMs >= 180_000L) {
+                    this.lastTorHelloBroadcastMs = now;
+                    broadcastOverTorPeers(json);
+                }
+            } else if (!"tor-in".equals(excludeAddr)) {
+                broadcastOverTorPeers(json);
+            }
+        }
+    }
+
+    private void broadcastOverTorPeers(String json) {
+        if (this.torTransport == null || !this.torTransport.isTorActive()) {
+            return;
+        }
+        for (Peer p : this.livePeers.values()) {
+            if (p.blocked || p.onionAddress == null || p.onionAddress.isEmpty()) {
+                continue;
+            }
+            this.torTransport.sendToOnion(p.onionAddress, json, null);
         }
     }
 

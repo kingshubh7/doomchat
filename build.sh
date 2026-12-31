@@ -5,7 +5,9 @@ PROJ="$(cd "$(dirname "$0")" && pwd)"
 ANDROID_JAR="${ANDROID_JAR:-$PROJ/sdk/android.jar}"
 KEYSTORE="${KEYSTORE:-$PROJ/doomchat-dev.jks}"
 KS_ALIAS="${KS_ALIAS:-doomchat}"
-OUT_APK="${OUT_APK:-$PROJ/DoomChat-v2.13.0-hardened.apk}"
+OUT_APK="${OUT_APK:-$PROJ/DoomChat-v2.14.0-hybrid.apk}"
+VERSION_CODE="${VERSION_CODE:-19}"
+VERSION_NAME="${VERSION_NAME:-2.14.0}"
 BUILD_DIR="$PROJ/build"
 
 if [ ! -f "$ANDROID_JAR" ]; then
@@ -39,8 +41,8 @@ aapt2 link \
   --java "$BUILD_DIR/gen" \
   --min-sdk-version 24 \
   --target-sdk-version 34 \
-  --version-code 18 \
-  --version-name "2.13.0" \
+  --version-code "$VERSION_CODE" \
+  --version-name "$VERSION_NAME" \
   -o "$BUILD_DIR/unsigned.apk" \
   "$BUILD_DIR/res_flat/resources.zip"
 

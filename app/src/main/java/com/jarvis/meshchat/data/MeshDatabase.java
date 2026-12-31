@@ -23,7 +23,7 @@ import java.util.List;
  */
 public class MeshDatabase extends SQLiteOpenHelper {
     private static final String DB_NAME = "meshchat.db";
-    private static final int DB_VERSION = 3;
+    private static final int DB_VERSION = 4;
     private static final String COL_CONV_ID = "conv_id";
 
     public MeshDatabase(Context context) {
@@ -34,7 +34,7 @@ public class MeshDatabase extends SQLiteOpenHelper {
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE messages (id TEXT PRIMARY KEY,conv_id TEXT NOT NULL,sender_id TEXT,sender_name TEXT,text TEXT,kind TEXT,media_path TEXT,media_name TEXT,media_size INTEGER DEFAULT 0,reply_to TEXT,reaction TEXT,ts INTEGER,outgoing INTEGER DEFAULT 0,encrypted INTEGER DEFAULT 0,hops INTEGER DEFAULT 0,status INTEGER DEFAULT 1,pinned INTEGER DEFAULT 0,duration_sec INTEGER DEFAULT 0)");
         db.execSQL("CREATE INDEX idx_msg_conv ON messages(conv_id, ts)");
-        db.execSQL("CREATE TABLE peers (node_id TEXT PRIMARY KEY,nickname TEXT,pub_key TEXT,fingerprint TEXT,rssi INTEGER DEFAULT 0,hops INTEGER DEFAULT 0,transport TEXT,last_seen INTEGER,blocked INTEGER DEFAULT 0,trusted INTEGER DEFAULT 0,status_tag TEXT DEFAULT '',privacy_mode TEXT DEFAULT 'OPEN',authorized INTEGER DEFAULT 0,pending_req INTEGER DEFAULT 0)");
+        db.execSQL("CREATE TABLE peers (node_id TEXT PRIMARY KEY,nickname TEXT,pub_key TEXT,fingerprint TEXT,rssi INTEGER DEFAULT 0,hops INTEGER DEFAULT 0,transport TEXT,last_seen INTEGER,blocked INTEGER DEFAULT 0,trusted INTEGER DEFAULT 0,status_tag TEXT DEFAULT '',privacy_mode TEXT DEFAULT 'OPEN',authorized INTEGER DEFAULT 0,pending_req INTEGER DEFAULT 0,onion_addr TEXT DEFAULT '')");
         db.execSQL("CREATE TABLE channels (name TEXT PRIMARY KEY,description TEXT,passphrase TEXT,created_at INTEGER,unread INTEGER DEFAULT 0)");
         db.execSQL("CREATE TABLE unread (conv_id TEXT PRIMARY KEY,count INTEGER DEFAULT 0)");
         db.execSQL("CREATE TABLE outbox (packet_id TEXT PRIMARY KEY,target_id TEXT,packet_json TEXT NOT NULL,created_at INTEGER)");
@@ -64,6 +64,9 @@ public class MeshDatabase extends SQLiteOpenHelper {
             tryExec(db, "ALTER TABLE peers ADD COLUMN privacy_mode TEXT DEFAULT 'OPEN'");
             tryExec(db, "ALTER TABLE peers ADD COLUMN authorized INTEGER DEFAULT 0");
             tryExec(db, "ALTER TABLE peers ADD COLUMN pending_req INTEGER DEFAULT 0");
+        }
+        if (oldVersion < 4) {
+            tryExec(db, "ALTER TABLE peers ADD COLUMN onion_addr TEXT DEFAULT ''");
         }
     }
 
@@ -307,6 +310,7 @@ public class MeshDatabase extends SQLiteOpenHelper {
         cv.put("privacy_mode", peer.privacyMode == null ? "OPEN" : peer.privacyMode);
         cv.put("authorized", peer.authorized ? 1 : 0);
         cv.put("pending_req", peer.pendingRequest ? 1 : 0);
+        cv.put("onion_addr", peer.onionAddress == null ? "" : peer.onionAddress);
         getWritableDatabase().insertWithOnConflict("peers", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
     }
 
@@ -358,6 +362,10 @@ public class MeshDatabase extends SQLiteOpenHelper {
         int reqCol = c.getColumnIndex("pending_req");
         if (reqCol >= 0) {
             p.pendingRequest = c.getInt(reqCol) == 1;
+        }
+        int onionCol = c.getColumnIndex("onion_addr");
+        if (onionCol >= 0 && c.getString(onionCol) != null) {
+            p.onionAddress = c.getString(onionCol);
         }
         return p;
     }

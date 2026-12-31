@@ -533,7 +533,9 @@ public class ChatActivity extends Activity implements MeshRouter.MeshListener {
             this.subHeader.setText((channel == null || !channel.isLocked()) ? "Open offline group channel" : "🔒 AES-256-GCM passphrase channel");
         } else if (this.convId.startsWith("dm:")) {
             Peer peer = this.app.router.getPeer(this.convId.substring(3));
-            if (peer != null) {
+            if (peer != null && peer.blocked) {
+                this.subHeader.setText(Lang.tr("🚫 Blocked • Unblock from menu (⋮)", "🚫 ब्लॉक है • अनब्लॉक के लिए मेनू (⋮) खोलें"));
+            } else if (peer != null) {
                 this.subHeader.setText((peer.isOnline() ? "● Online" : "○ Offline (store & forward)") + " • 🔒 " + (peer.fingerprint.isEmpty() ? "no key yet" : peer.fingerprint));
             } else {
                 this.subHeader.setText("Private encrypted DM");
@@ -1612,7 +1614,48 @@ public class ChatActivity extends Activity implements MeshRouter.MeshListener {
                 ChatActivity.this.m153lambda$showChatMenu$43$comjarvismeshchatuiChatActivity();
             }
         }));
+        if (this.convId.startsWith("dm:")) {
+            final String peerId = this.convId.substring(3);
+            Peer peer = this.app.router.getPeer(peerId);
+            final boolean isBlocked = peer != null && peer.blocked;
+            arrayList.add(new ModernSheet.Option(
+                    isBlocked ? "✅" : "🚫",
+                    isBlocked ? Lang.tr("Unblock Peer", "पीयर अनब्लॉक करें") : Lang.tr("Block Peer", "पीयर ब्लॉक करें"),
+                    isBlocked
+                            ? Lang.tr("Allow messages & calls from this peer again", "इस पीयर के मैसेज और कॉल फिर से अनुमति दें")
+                            : Lang.tr("Stop messages & calls from this peer", "इस पीयर के मैसेज और कॉल रोकें"),
+                    "",
+                    isBlocked ? this.theme.online : this.theme.sos,
+                    false,
+                    new Runnable() {
+                        @Override
+                        public final void run() {
+                            ChatActivity.this.toggleBlockFromMenu(peerId, isBlocked);
+                        }
+                    }));
+        }
         ModernSheet.showOptions(this, this.theme, this.chatTitle, Lang.tr("Chat Options", "चैट विकल्प"), arrayList);
+    }
+
+    private void toggleBlockFromMenu(final String peerId, boolean isBlocked) {
+        if (isBlocked) {
+            this.app.router.setPeerBlocked(peerId, this.chatTitle, false);
+            updateHeaderSubtitle();
+            Toast.makeText(this, Lang.tr("Peer unblocked", "पीयर अनब्लॉक हो गया"), 0).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(Lang.tr("Block " + this.chatTitle + "?", this.chatTitle + " को ब्लॉक करें?"))
+                .setMessage(Lang.tr(
+                        "Their messages, files, and calls will be blocked (SOS alerts are still allowed).",
+                        "इनके मैसेज, फ़ाइलें और कॉल ब्लॉक हो जाएंगी (SOS अलर्ट फिर भी आएंगे)।"))
+                .setPositiveButton(Lang.tr("Block", "ब्लॉक करें"), (d, w) -> {
+                    ChatActivity.this.app.router.setPeerBlocked(peerId, ChatActivity.this.chatTitle, true);
+                    ChatActivity.this.updateHeaderSubtitle();
+                    Toast.makeText(ChatActivity.this, Lang.tr("Peer blocked", "पीयर ब्लॉक हो गया"), 0).show();
+                })
+                .setNegativeButton(Lang.tr("Cancel", "रद्द करें"), null)
+                .show();
     }
 
     /* JADX INFO: renamed from: lambda$showChatMenu$40$com-jarvis-meshchat-ui-ChatActivity, reason: not valid java name */

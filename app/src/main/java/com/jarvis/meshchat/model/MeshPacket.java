@@ -47,6 +47,7 @@ public class MeshPacket {
     public String extra = "";
     public boolean encrypted = false;
     public String signature = "";
+    public String onion = "";
 
     public static String generateId() {
         byte[] buf = new byte[6];
@@ -63,7 +64,8 @@ public class MeshPacket {
         return packetId + "|" + type + "|" + originId + "|" + targetId + "|"
                 + channel + "|" + timestamp + "|" + (encrypted ? 1 : 0) + "|"
                 + (payload == null ? "" : payload) + "|"
-                + (extra == null ? "" : extra);
+                + (extra == null ? "" : extra)
+                + (onion == null || onion.isEmpty() ? "" : "|" + onion);
     }
 
     public MeshPacket copyForRelay() {
@@ -81,6 +83,7 @@ public class MeshPacket {
         copy.extra = this.extra;
         copy.encrypted = this.encrypted;
         copy.signature = this.signature;
+        copy.onion = this.onion;
         return copy;
     }
 
@@ -105,6 +108,9 @@ public class MeshPacket {
             }
             if (this.signature != null && !this.signature.isEmpty()) {
                 obj.put("s", this.signature);
+            }
+            if (this.onion != null && !this.onion.isEmpty()) {
+                obj.put("tor", this.onion);
             }
         } catch (JSONException ignored) {
         }
@@ -131,6 +137,7 @@ public class MeshPacket {
             p.extra = obj.optString("x", "");
             p.encrypted = obj.optInt("e", 0) == 1;
             p.signature = obj.optString("s", "");
+            p.onion = obj.optString("tor", "");
             if (p.originId.isEmpty() || p.packetId.isEmpty()) {
                 return null;
             }

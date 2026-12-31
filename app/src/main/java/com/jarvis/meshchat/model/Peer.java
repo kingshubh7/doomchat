@@ -9,6 +9,7 @@ public class Peer {
     public long lastSeen;
     public String nickname;
     public String nodeId;
+    public String onionAddress;
     public boolean pendingRequest;
     public String privacyMode;
     public String publicKey;
@@ -35,6 +36,7 @@ public class Peer {
         this.privacyMode = "OPEN";
         this.authorized = false;
         this.pendingRequest = false;
+        this.onionAddress = "";
     }
 
     public boolean needsPermissionToChat() {

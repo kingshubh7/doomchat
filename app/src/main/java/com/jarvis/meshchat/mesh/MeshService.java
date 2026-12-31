@@ -25,6 +25,7 @@ public class MeshService extends Service {
 
     private BleMeshTransport ble;
     private LanMeshTransport lan;
+    private TorMeshTransport tor;
     private PowerManager.WakeLock wakeLock;
     private final Handler beaconHandler = new Handler(Looper.getMainLooper());
     private boolean started = false;
@@ -92,7 +93,8 @@ public class MeshService extends Service {
         MeshApp app = MeshApp.get();
         this.ble = new BleMeshTransport(this, app.router);
         this.lan = new LanMeshTransport(this, app.router);
-        app.router.attachTransports(this.ble, this.lan);
+        this.tor = new TorMeshTransport(this, app.router);
+        app.router.attachTransports(this.ble, this.lan, this.tor);
     }
 
     @Override
@@ -162,11 +164,15 @@ public class MeshService extends Service {
         MeshApp app = MeshApp.get();
         app.prefs.setMeshRunning(true);
         renewWakeLock();
-        if (app.prefs.isLanEnabled()) {
+        String mode = app.prefs.getHybridMode();
+        if (!"ONLINE".equals(mode) && app.prefs.isLanEnabled()) {
             this.lan.start();
         }
-        if (app.prefs.isBleEnabled()) {
+        if (!"ONLINE".equals(mode) && app.prefs.isBleEnabled()) {
             this.ble.start();
+        }
+        if (app.prefs.isTorEnabled()) {
+            this.tor.start();
         }
         this.beaconHandler.removeCallbacks(this.beaconRunnable);
         this.beaconHandler.postDelayed(this.beaconRunnable, 1500L);
@@ -177,12 +183,17 @@ public class MeshService extends Service {
         MeshApp app = MeshApp.get();
         this.ble.stop();
         this.lan.stop();
+        this.tor.stop();
         if (app.prefs.isMeshRunning()) {
-            if (app.prefs.isLanEnabled()) {
+            String mode = app.prefs.getHybridMode();
+            if (!"ONLINE".equals(mode) && app.prefs.isLanEnabled()) {
                 this.lan.start();
             }
-            if (app.prefs.isBleEnabled()) {
+            if (!"ONLINE".equals(mode) && app.prefs.isBleEnabled()) {
                 this.ble.start();
+            }
+            if (app.prefs.isTorEnabled()) {
+                this.tor.start();
             }
         }
         app.router.notifyStatusChanged();
@@ -196,6 +207,9 @@ public class MeshService extends Service {
         }
         if (this.lan != null) {
             this.lan.stop();
+        }
+        if (this.tor != null) {
+            this.tor.stop();
         }
         try {
             if (this.wakeLock != null && this.wakeLock.isHeld()) {

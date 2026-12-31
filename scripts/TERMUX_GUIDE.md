@@ -1,0 +1,82 @@
+# DoomChat — Termux Zero-Server Tor P2P Setup Guide
+
+इस किट की मदद से आप और आपके दोस्त बिना किसी सेंट्रल सर्वर के, इंटरनेट पर हज़ारों किलोमीटर दूर तक **DoomChat** में एंड-टू-एंड एन्क्रिप्टेड चैट कर सकते हैं। सारा डेटा सिर्फ़ आपके फ़ोन में रहता है।
+
+> **English Quick Summary:** This kit runs a local-only Tor SOCKS5 proxy (`127.0.0.1:9050`) and v3 Onion Service forwarded to DoomChat (`127.0.0.1:45690`). Zero central server, zero data stored outside your phone.
+
+---
+
+## 1. ज़रूरी पैकेज इंस्टॉल करें (एक बार)
+Termux में ये कमांड चलाएँ:
+
+```bash
+pkg update && pkg upgrade -y
+pkg install tor unzip -y
+```
+
+*(वैकल्पिक — स्क्रीन बंद रहने पर Termux को जागा रखने के लिए: `pkg install termux-api -y`)*
+
+---
+
+## 2. Zip किट अनज़िप करें
+
+अगर फ़ाइल `Downloads` फ़ोल्डर में है:
+
+```bash
+termux-setup-storage
+unzip ~/storage/downloads/DoomChat-Termux-Tor-Kit.zip -d ~/doomchat-tor
+cd ~/doomchat-tor
+chmod +x doomchat-tor.sh
+```
+
+---
+
+## 3. लोकल Tor नोड शुरू करें
+
+```bash
+bash doomchat-tor.sh
+```
+
+कुछ सेकंड इंतज़ार करें। स्क्रीन पर कुछ ऐसा पता दिखेगा:
+
+```text
+=========================================================
+  YOUR DOOMCHAT .ONION ADDRESS:
+  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.onion:45690
+  Paste this into DoomChat -> Settings -> Hybrid / Tor P2P
+=========================================================
+```
+
+*(Android बैटरी सेटिंग में Termux के लिए **Unrestricted / No battery optimization** सेट रखें, ताकि बैकग्राउंड में Tor बंद न हो।)*
+
+### बैकग्राउंड में चलाने के लिए (वैकल्पिक)
+```bash
+nohup bash ~/doomchat-tor/doomchat-tor.sh > ~/doomchat-tor/tor.log 2>&1 &
+cat ~/.doomchat_tor/hs/hostname
+```
+
+बंद करने के लिए:
+```bash
+pkill tor
+```
+
+---
+
+## 4. DoomChat ऐप में सेटअप करें (एक बार)
+
+1. DoomChat खोलें → **Settings** → **`HYBRID / ONLINE P2P (TOR)`**
+2. **Mode** को **`AUTO`** (हाइब्रिड) रखें:
+   - इंटरनेट + Tor चालू रहते ही ऑनलाइन मैसेज **Tor** से जाएँगे।
+   - इंटरनेट या Tor बंद होते ही ऐप अपने-आप ऑफ़लाइन **BLE + Wi-Fi/LAN** मेश पर शिफ्ट हो जाएगी।
+3. **`Set My .onion Address`** में Termux से मिला `.onion:45690` पता पेस्ट करें और सेव करें।
+4. **`Copy My Online Invite Link`** टैप करके अपना `doomchat://onion?...` लिंक अपने दोस्त को एक बार भेज दें।
+5. दोस्त के फ़ोन में **Settings → `Add Online Peer (.onion Invite)`** में वह लिंक पेस्ट करें (दोनों तरफ़ एक-दूसरे को जोड़ लें)।
+6. संवेदनशील बात शुरू करने से पहले **Safety Fingerprint** ज़रूर मिलाएँ।
+7. **`Check Tor & Ping Online Peers`** दबाएँ—स्टेटस **`🟢 Tor P2P Active (SOCKS 9050)`** दिखना चाहिए।
+
+---
+
+## 5. क्या-क्या चलेगा और सीमाएँ
+- **Tor पर चलेगा:** टेक्स्ट DM, ग्रुप चैनल, वॉइस नोट्स, फ़ोटो, फ़ाइलें, GPS पिन, पोल, इवेंट, कॉन्टैक्ट, रीड रिसीट, ब्लॉक और SOS (सभी E2EE + ECDSA साइन)।
+- **सिर्फ़ LAN पर रहेगा:** लाइव UDP ऑडियो/वीडियो कॉल और वॉकी-टॉकी (Tor सिर्फ़ TCP सपोर्ट करता है और लेटेंसी देता है)।
+- **बैकअप/प्राइवेसी:** `~/.doomchat_tor/hs/` की प्राइवेट की किसी के साथ शेयर न करें—इसी से आपका `.onion` पता बनता है।
