@@ -5,9 +5,9 @@ PROJ="$(cd "$(dirname "$0")" && pwd)"
 ANDROID_JAR="${ANDROID_JAR:-$PROJ/sdk/android.jar}"
 KEYSTORE="${KEYSTORE:-$PROJ/doomchat-dev.jks}"
 KS_ALIAS="${KS_ALIAS:-doomchat}"
-OUT_APK="${OUT_APK:-$PROJ/DoomChat-v2.14.0-hybrid.apk}"
-VERSION_CODE="${VERSION_CODE:-19}"
-VERSION_NAME="${VERSION_NAME:-2.14.0}"
+OUT_APK="${OUT_APK:-$PROJ/DoomChat-v2.14.1.apk}"
+VERSION_CODE="${VERSION_CODE:-20}"
+VERSION_NAME="${VERSION_NAME:-2.14.1}"
 BUILD_DIR="$PROJ/build"
 
 if [ ! -f "$ANDROID_JAR" ]; then

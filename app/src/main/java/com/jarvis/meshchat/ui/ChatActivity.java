@@ -523,22 +523,24 @@ public class ChatActivity extends Activity implements MeshRouter.MeshListener {
     }
 
     private void updateHeaderSubtitle() {
+        boolean torOn = this.app.router.isTorActive();
+        String modeBadge = torOn ? "🟢 Online" : "⚪ Offline";
         if ("nearby".equals(this.convId)) {
             int onlinePeerCount = this.app.router.getOnlinePeerCount();
-            this.subHeader.setText(onlinePeerCount + " peer" + (onlinePeerCount == 1 ? "" : "s") + " in range • Multi-hop public mesh");
+            this.subHeader.setText(modeBadge + " • " + onlinePeerCount + " peer" + (onlinePeerCount == 1 ? "" : "s") + " in range • Multi-hop mesh");
             return;
         }
         if (this.convId.startsWith("ch:")) {
             Channel channel = this.app.db.getChannel(this.convId.substring(3));
-            this.subHeader.setText((channel == null || !channel.isLocked()) ? "Open offline group channel" : "🔒 AES-256-GCM passphrase channel");
+            this.subHeader.setText(modeBadge + " • " + ((channel == null || !channel.isLocked()) ? "Group channel" : "🔒 AES-256-GCM channel"));
         } else if (this.convId.startsWith("dm:")) {
             Peer peer = this.app.router.getPeer(this.convId.substring(3));
             if (peer != null && peer.blocked) {
-                this.subHeader.setText(Lang.tr("🚫 Blocked • Unblock from menu (⋮)", "🚫 ब्लॉक है • अनब्लॉक के लिए मेनू (⋮) खोलें"));
+                this.subHeader.setText(modeBadge + " • " + Lang.tr("🚫 Blocked • Unblock from menu (⋮)", "🚫 ब्लॉक है • अनब्लॉक के लिए मेनू (⋮) खोलें"));
             } else if (peer != null) {
-                this.subHeader.setText((peer.isOnline() ? "● Online" : "○ Offline (store & forward)") + " • 🔒 " + (peer.fingerprint.isEmpty() ? "no key yet" : peer.fingerprint));
+                this.subHeader.setText(modeBadge + " • " + (peer.isOnline() ? "Peer online" : "Store & forward") + " • 🔒 " + (peer.fingerprint.isEmpty() ? "no key yet" : peer.fingerprint));
             } else {
-                this.subHeader.setText("Private encrypted DM");
+                this.subHeader.setText(modeBadge + " • Private encrypted DM");
             }
         }
     }

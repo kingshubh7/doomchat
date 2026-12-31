@@ -52,6 +52,7 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
     private TextView pttSpeakerStatus;
     private LinearLayout rootLayout;
     private TextView statusPill;
+    private TextView peersModeText;
     private AppTheme theme;
     private TextView titleView;
     private WalkieTalkieEngine walkieEngine;
@@ -345,14 +346,24 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
     }
 
     private void updateStatusPill(String str) {
-        int onlinePeerCount = this.app.router.getOnlinePeerCount();
-        this.statusPill.setText("● " + str);
-        TextView textView = this.statusPill;
-        AppTheme appTheme = this.theme;
-        textView.setTextColor(onlinePeerCount > 0 ? appTheme.online : appTheme.accent);
+        boolean torOn = this.app.router.isTorActive();
+        this.statusPill.setText((torOn ? "🟢 " : "⚪ ") + str);
+        this.statusPill.setTextColor(torOn ? this.theme.online : this.theme.textSecondary);
+        updatePeersModeLabel();
+    }
+
+    private void updatePeersModeLabel() {
+        if (this.peersModeText == null) {
+            return;
+        }
+        boolean torOn = this.app.router.isTorActive();
+        String badge = torOn ? "🟢 Online" : "⚪ Offline";
+        this.peersModeText.setText(badge + " • Tap any radar dot to chat • " + (torOn ? "Tor + " : "") + "BLE + LAN • TTL: " + this.app.prefs.getDefaultTtl());
+        this.peersModeText.setTextColor(torOn ? this.theme.online : this.theme.textSecondary);
     }
 
     private void renderTab(int i) {
+        this.peersModeText = null;
         updateTabHighlights();
         this.contentFrame.removeAllViews();
         ScrollView scrollView = new ScrollView(this);
@@ -681,12 +692,11 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         layoutParams2.topMargin = UiUtils.dp(this, 6.0f);
         layoutParams2.bottomMargin = UiUtils.dp(this, 6.0f);
         linearLayout2.addView(radarView, layoutParams2);
-        TextView textView3 = new TextView(this);
-        textView3.setText("Tap any radar dot to chat • BLE + LAN • TTL: " + this.app.prefs.getDefaultTtl());
-        textView3.setTextColor(this.theme.textSecondary);
-        textView3.setTextSize(11.5f);
-        textView3.setPadding(0, 0, 0, UiUtils.dp(this, 10.0f));
-        linearLayout2.addView(textView3);
+        this.peersModeText = new TextView(this);
+        this.peersModeText.setTextSize(11.5f);
+        this.peersModeText.setPadding(0, 0, 0, UiUtils.dp(this, 10.0f));
+        updatePeersModeLabel();
+        linearLayout2.addView(this.peersModeText);
         TextView textView4 = new TextView(this);
         textView4.setText(Lang.tr("Ping Mesh Now", "मेश पिंग करें"));
         textView4.setTextColor(this.theme.accentText);

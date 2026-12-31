@@ -396,21 +396,22 @@ public class MeshRouter {
         int torCount = torTransport != null ? torTransport.getConnectedCount() : 0;
         String mode = app.prefs.getHybridMode();
         boolean torOn = isTorActive();
+        String stateLabel = torOn ? "Online" : "Offline";
+        if (!app.prefs.isMeshRunning()) {
+            return "Offline • Mesh paused";
+        }
         if (online > 0) {
-            return online + " peer" + (online > 1 ? "s" : "")
-                    + " online (BLE:" + bleCount + " LAN:" + lanCount
+            return stateLabel + " • " + online + " peer" + (online > 1 ? "s" : "")
+                    + " (BLE:" + bleCount + " LAN:" + lanCount
                     + (torOn ? " TOR:" + torCount : "") + ")";
         }
-        if (!app.prefs.isMeshRunning()) {
-            return "Mesh paused";
-        }
-        if ("ONLINE".equals(mode)) {
-            return torOn ? "Online P2P (Tor ready)" : "Online mode — waiting for Tor...";
+        if ("ONLINE".equals(mode) && !torOn) {
+            return "Offline • Waiting for server...";
         }
         if (torOn) {
-            return "Hybrid: Tor ready • Scanning mesh...";
+            return "Online • Server connected";
         }
-        return "Scanning offline mesh...";
+        return "Offline • Scanning mesh...";
     }
 
     public int getActiveSosReachCount() {

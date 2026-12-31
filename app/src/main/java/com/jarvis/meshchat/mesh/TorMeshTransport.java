@@ -129,7 +129,7 @@ public class TorMeshTransport {
         }
         this.running = true;
         this.executor.execute(this::runAcceptLoop);
-        this.probeScheduler.scheduleWithFixedDelay(this::probeStatus, 0L, 10L, TimeUnit.SECONDS);
+        this.probeScheduler.scheduleWithFixedDelay(this::probeStatus, 0L, 4L, TimeUnit.SECONDS);
     }
 
     public void stop() {
