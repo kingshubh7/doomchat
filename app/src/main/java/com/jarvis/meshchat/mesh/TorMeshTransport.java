@@ -61,6 +61,7 @@ public class TorMeshTransport {
     private volatile boolean internetAvailable = false;
     private volatile boolean torProxyReady = false;
     private volatile boolean lastActiveState = false;
+    private volatile int consecutiveMisses = 0;
 
     public TorMeshTransport(Context context, MeshRouter router) {
         this.ctx = context.getApplicationContext();
@@ -136,6 +137,7 @@ public class TorMeshTransport {
         this.running = false;
         this.lastActiveState = false;
         this.torProxyReady = false;
+        this.consecutiveMisses = 0;
         try {
             if (this.serverSocket != null) {
                 this.serverSocket.close();
@@ -195,15 +197,30 @@ public class TorMeshTransport {
         boolean proxyOk = netOk && checkSocksPort(socksPort);
 
         this.internetAvailable = netOk;
-        this.torProxyReady = proxyOk;
-        boolean active = this.running && netOk && proxyOk;
+        boolean rawActive = this.running && netOk && proxyOk;
         boolean prev = this.lastActiveState;
-        this.lastActiveState = active;
 
-        if (active && !prev) {
-            Log.i(TAG, "Tor P2P online mode active (SOCKS " + socksPort + ")");
-            this.router.onTorBecameActive();
-        } else if (!active && prev) {
+        if (rawActive) {
+            this.consecutiveMisses = 0;
+            this.torProxyReady = true;
+            this.lastActiveState = true;
+            if (!prev) {
+                Log.i(TAG, "Tor P2P online mode active (SOCKS " + socksPort + ")");
+                this.router.onTorBecameActive();
+            }
+            return;
+        }
+
+        if (prev && this.running && netOk && this.consecutiveMisses < 1) {
+            // Debounce a single transient loopback probe timeout (prevents Online<->Offline flap)
+            this.consecutiveMisses++;
+            return;
+        }
+
+        this.consecutiveMisses = 0;
+        this.torProxyReady = false;
+        this.lastActiveState = false;
+        if (prev) {
             Log.i(TAG, "Tor P2P unavailable — auto-falling back to offline BLE/LAN mesh");
             closeAllSockets();
             this.router.notifyStatusChanged();

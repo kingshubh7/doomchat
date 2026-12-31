@@ -29,6 +29,11 @@ public class MeshService extends Service {
     private PowerManager.WakeLock wakeLock;
     private final Handler beaconHandler = new Handler(Looper.getMainLooper());
     private boolean started = false;
+    private static volatile boolean running = false;
+
+    public static boolean isRunning() {
+        return running;
+    }
 
     private final Runnable beaconRunnable = new Runnable() {
         @Override
@@ -39,7 +44,7 @@ public class MeshService extends Service {
                 app.router.sendHelloBeacon();
                 app.router.notifyStatusChanged();
             }
-            long delay = (app == null || !app.prefs.isBatterySaver()) ? 18_000L : 35_000L;
+            long delay = (app == null || !app.prefs.isBatterySaver()) ? 900_000L : 1_800_000L;
             MeshService.this.beaconHandler.postDelayed(this, delay);
         }
     };
@@ -118,6 +123,7 @@ public class MeshService extends Service {
             restartTransports();
         } else if (!this.started) {
             this.started = true;
+            running = true;
             startMesh();
         }
         return START_STICKY;
@@ -201,6 +207,7 @@ public class MeshService extends Service {
 
     private void stopMesh() {
         this.started = false;
+        running = false;
         this.beaconHandler.removeCallbacks(this.beaconRunnable);
         if (this.ble != null) {
             this.ble.stop();
@@ -220,6 +227,7 @@ public class MeshService extends Service {
         MeshApp app = MeshApp.get();
         if (app != null) {
             app.prefs.setMeshRunning(false);
+            app.notifications.clearServiceNotificationState();
             app.router.notifyStatusChanged();
         }
     }

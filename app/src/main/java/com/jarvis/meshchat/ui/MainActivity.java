@@ -108,7 +108,7 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         updateChromeColors();
         renderTab(this.currentTab);
         updateStatusPill(this.app.router.getStatusSummary());
-        if (this.app.prefs.isMeshRunning()) {
+        if (this.app.prefs.isMeshRunning() && !MeshService.isRunning()) {
             if (Build.VERSION.SDK_INT < 34 || checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == 0 || checkSelfPermission("android.permission.BLUETOOTH_SCAN") == 0 || checkSelfPermission("android.permission.BLUETOOTH_ADVERTISE") == 0) {
                 MeshService.startService(this);
             }

@@ -420,7 +420,7 @@ public class BleMeshTransport {
                 .setServiceUuid(new ParcelUuid(SERVICE_UUID))
                 .build();
         ScanSettings settings = new ScanSettings.Builder()
-                .setScanMode(saver ? ScanSettings.SCAN_MODE_BALANCED : ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
                 .build();
         this.scanner.startScan(Collections.singletonList(filter), settings, this.scanCallback);
     }

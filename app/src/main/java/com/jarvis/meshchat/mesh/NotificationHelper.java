@@ -28,6 +28,7 @@ public class NotificationHelper {
     private final Context ctx;
     private final NotificationManager nm;
     private final AtomicInteger sosNotifSeq = new AtomicInteger(9000);
+    private volatile String lastServiceMode = null;
 
     public NotificationHelper(Context context) {
         this.ctx = context.getApplicationContext();
@@ -84,7 +85,9 @@ public class NotificationHelper {
                 CH_STATUS,
                 this.ctx.getString(R.string.notif_channel_status),
                 NotificationManager.IMPORTANCE_LOW);
-        status.setDescription("Shows live offline mesh scanning & peer count");
+        status.setDescription("Shows DoomChat Online / Offline status silently");
+        status.setSound(null, null);
+        status.enableVibration(false);
         status.setShowBadge(false);
         this.nm.createNotificationChannel(status);
 
@@ -118,7 +121,27 @@ public class NotificationHelper {
                 || this.ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == 0;
     }
 
+    private String computeServiceModeKey() {
+        MeshApp app = MeshApp.get();
+        if (app == null || !app.prefs.isMeshRunning()) {
+            return "PAUSED";
+        }
+        return app.router.isTorActive() ? "ONLINE" : "OFFLINE";
+    }
+
+    private String computeServiceTitle(String mode) {
+        if ("ONLINE".equals(mode)) {
+            return "DoomChat • Online";
+        }
+        if ("PAUSED".equals(mode)) {
+            return "DoomChat • Paused";
+        }
+        return "DoomChat • Offline";
+    }
+
     public Notification buildServiceNotification(String text) {
+        String mode = computeServiceModeKey();
+        this.lastServiceMode = mode;
         Intent intent = new Intent(this.ctx, MainActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(
@@ -127,19 +150,33 @@ public class NotificationHelper {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this.ctx, CH_STATUS)
                 : new Notification.Builder(this.ctx);
-        return b.setContentTitle("DoomChat • Offline Mesh")
+        b.setContentTitle(computeServiceTitle(mode))
                 .setContentText(text)
                 .setSmallIcon(R.drawable.ic_mesh_notif)
                 .setContentIntent(pi)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .build();
+                .setShowWhen(false);
+        if (Build.VERSION.SDK_INT < 26) {
+            b.setSound(null).setVibrate(null);
+        }
+        return b.build();
     }
 
+    /** Only re-posts the service notification when Online / Offline / Paused actually flips. */
     public void updateServiceNotification(String text) {
-        if (this.nm != null && canPostNotifications()) {
-            this.nm.notify(SERVICE_NOTIF_ID, buildServiceNotification(text));
+        if (this.nm == null || !canPostNotifications()) {
+            return;
         }
+        String mode = computeServiceModeKey();
+        if (mode.equals(this.lastServiceMode)) {
+            return;
+        }
+        this.nm.notify(SERVICE_NOTIF_ID, buildServiceNotification(text));
+    }
+
+    public void clearServiceNotificationState() {
+        this.lastServiceMode = null;
     }
 
     public void showMessageNotification(String convId, String title, String body,

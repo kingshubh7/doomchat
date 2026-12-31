@@ -240,7 +240,10 @@ public class LanMeshTransport {
             }
             try {
                 boolean saver = MeshApp.get() != null && MeshApp.get().prefs.isBatterySaver();
-                Thread.sleep(saver ? 12_000L : 4_000L);
+                int waitSec = saver ? 1800 : 900; // 30 min saver / 15 min normal
+                for (int i = 0; i < waitSec && this.running; i++) {
+                    Thread.sleep(1_000L);
+                }
             } catch (InterruptedException e) {
                 return;
             }
