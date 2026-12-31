@@ -18,16 +18,24 @@ pkg install tor unzip -y
 
 ---
 
-## 2. Zip किट अनज़िप करें
+## 2. फ़ोन के `Download` फ़ोल्डर से अनज़िप करें
 
-अगर फ़ाइल `Downloads` फ़ोल्डर में है:
+1. **`DoomChat-Termux-Tor-Kit.zip`** फ़ाइल को अपने फ़ोन के **`Download`** फ़ोल्डर में सेव करें।
+2. Termux में यह कमांड चलाएँ (StreamX जैसा ही सेटअप):
 
 ```bash
 termux-setup-storage
-unzip ~/storage/downloads/DoomChat-Termux-Tor-Kit.zip -d ~/doomchat-tor
+unzip -o /sdcard/Download/DoomChat-Termux-Tor-Kit.zip -d ~/
 cd ~/doomchat-tor
 chmod +x doomchat-tor.sh
 ```
+
+*(वैकल्पिक पाथ — अगर आप `~/storage/downloads` इस्तेमाल करना चाहें, तो वह भी यही फ़ोल्डर है:)*
+```bash
+unzip -o ~/storage/downloads/DoomChat-Termux-Tor-Kit.zip -d ~/
+```
+
+*(नोट: अगर आपने zip को पहले ही फ़ोन के `Download` फ़ोल्डर के अंदर अनज़िप कर दिया है, तो सीधे चलाएँ: `bash /sdcard/Download/doomchat-tor/doomchat-tor.sh` — और Android पर `Download` फ़ोल्डर में बड़ा `D` और बिना `s` के होता है: `/sdcard/Download/`।)*
 
 ---
 
