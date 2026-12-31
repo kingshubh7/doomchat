@@ -210,11 +210,6 @@ public class ChatActivity extends Activity implements MeshRouter.MeshListener {
     }
 
     private void buildUi() {
-        Window window = getWindow();
-        window.setStatusBarColor(this.theme.surface);
-        window.setNavigationBarColor(this.theme.surface);
-        int systemUiVisibility = window.getDecorView().getSystemUiVisibility();
-        window.getDecorView().setSystemUiVisibility(!this.theme.isDark ? systemUiVisibility | 8192 : systemUiVisibility & (-8193));
         LinearLayout linearLayout = new LinearLayout(this);
         linearLayout.setOrientation(1);
         linearLayout.setBackgroundColor(this.theme.bg);
@@ -450,6 +445,7 @@ public class ChatActivity extends Activity implements MeshRouter.MeshListener {
         });
         linearLayout.addView(linearLayout4);
         setContentView(linearLayout);
+        UiUtils.applyEdgeToEdge(this, linearLayout, this.theme.isDark);
         updateHeaderSubtitle();
     }
 
@@ -945,9 +941,13 @@ public class ChatActivity extends Activity implements MeshRouter.MeshListener {
         String[] strArr;
         final boolean z = ((!ChatMessage.KIND_VOICE.equals(chatMessage.kind) && !ChatMessage.KIND_IMAGE.equals(chatMessage.kind) && !ChatMessage.KIND_FILE.equals(chatMessage.kind)) || chatMessage.mediaPath == null || chatMessage.mediaPath.isEmpty()) ? false : true;
         if (z) {
-            strArr = new String[]{"👍 React", "❤️ React", "🔥 React", "😂 React", chatMessage.pinned ? "Unpin Message" : "⭐ Pin Message", "↩ Reply", "💾 Save to Downloads", "Delete Locally"};
+            strArr = chatMessage.outgoing
+                    ? new String[]{"👍 React", "❤️ React", "🔥 React", "😂 React", chatMessage.pinned ? "Unpin Message" : "⭐ Pin Message", "↩ Reply", "💾 Save to Downloads", "Delete Locally"}
+                    : new String[]{"👍 React", "❤️ React", "🔥 React", "😂 React", chatMessage.pinned ? "Unpin Message" : "⭐ Pin Message", "↩ Reply", "💾 Save to Downloads", "Delete Locally", "🚩 Report Message"};
         } else {
-            strArr = new String[]{"👍 React", "❤️ React", "🔥 React", "😂 React", chatMessage.pinned ? "Unpin Message" : "⭐ Pin Message", "↩ Reply", "Copy Text", "Delete Locally"};
+            strArr = chatMessage.outgoing
+                    ? new String[]{"👍 React", "❤️ React", "🔥 React", "😂 React", chatMessage.pinned ? "Unpin Message" : "⭐ Pin Message", "↩ Reply", "Copy Text", "Delete Locally"}
+                    : new String[]{"👍 React", "❤️ React", "🔥 React", "😂 React", chatMessage.pinned ? "Unpin Message" : "⭐ Pin Message", "↩ Reply", "Copy Text", "Delete Locally", "🚩 Report Message"};
         }
         new AlertDialog.Builder(this).setItems(strArr, new DialogInterface.OnClickListener() { // from class: com.jarvis.meshchat.ui.ChatActivity.41
             @Override // android.content.DialogInterface.OnClickListener
@@ -1000,6 +1000,11 @@ public class ChatActivity extends Activity implements MeshRouter.MeshListener {
             case 7:
                 this.app.db.deleteMessage(chatMessage.id);
                 reloadMessages();
+                break;
+            case 8:
+                SafetyHelper.showReportDialog(
+                        this, chatMessage.senderId, chatMessage.senderName,
+                        this.convId, chatMessage.id, chatMessage.text, this::updateHeaderSubtitle);
                 break;
         }
     }
@@ -1635,6 +1640,16 @@ public class ChatActivity extends Activity implements MeshRouter.MeshListener {
                             ChatActivity.this.toggleBlockFromMenu(peerId, isBlocked);
                         }
                     }));
+            arrayList.add(new ModernSheet.Option(
+                    "🚩",
+                    Lang.tr("Report Peer", "पीयर की रिपोर्ट करें"),
+                    Lang.tr("Save a safety report or report & block this peer", "सेफ़्टी रिपोर्ट सेव करें या ब्लॉक करें"),
+                    "",
+                    Color.parseColor("#F59E0B"),
+                    false,
+                    () -> SafetyHelper.showReportDialog(
+                            ChatActivity.this, peerId, ChatActivity.this.chatTitle,
+                            ChatActivity.this.convId, "", "", ChatActivity.this::updateHeaderSubtitle)));
         }
         ModernSheet.showOptions(this, this.theme, this.chatTitle, Lang.tr("Chat Options", "चैट विकल्प"), arrayList);
     }

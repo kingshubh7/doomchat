@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>DoomChat Privacy Policy</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:780px;margin:0 auto;padding:28px 18px;background:#0b1220;color:#e2e8f0;line-height:1.6}
+    h1,h2{color:#38bdf8} h1{margin-bottom:4px} .card{background:#141e30;border:1px solid #24324a;border-radius:12px;padding:18px;margin:14px 0}
+    a{color:#38bdf8} li{margin:6px 0} .muted{color:#94a3b8;font-size:0.92em}
+  </style>
+</head>
+<body>
+  <h1>DoomChat Privacy Policy</h1>
+  <p class="muted">Effective Date: January 1, 2027 &bull; App: DoomChat (<code>com.jarvis.meshchat</code>)</p>
+  <div class="card">
+    <h2>1. Zero Central Server</h2>
+    <p>DoomChat operates <strong>no central server, cloud database, analytics, or advertising SDK</strong>. The developer does not collect, sell, or store your messages, contacts, location, voice notes, photos, files, or identifiers.</p>
+  </div>
+  <div class="card">
+    <h2>2. Local-Only Storage</h2>
+    <p>All messages, media, peers, blocked peers, safety reports, and cryptographic keys stay strictly in your device's private app storage (<code>allowBackup="false"</code>). Private keys and channel passphrases are sealed using Android Keystore; Chat Lock PINs use salted PBKDF2-HMAC-SHA256.</p>
+  </div>
+  <div class="card">
+    <h2>3. Permissions &amp; Encryption Disclosure</h2>
+    <ul>
+      <li><strong>Bluetooth / Nearby Devices &amp; Location:</strong> Offline BLE mesh discovery (<code>neverForLocation</code> on <code>BLUETOOTH_SCAN</code>) and optional GPS pins you send.</li>
+      <li><strong>Mic / Camera / Biometric / Notifications:</strong> Only for voice notes, calls, Walkie-Talkie, photos, optional Locked Chats, and alerts.</li>
+      <li><strong>E2EE:</strong> Private DMs and passphrase-locked channels use AES-256-GCM + ECDSA. Optional local Termux Tor P2P (<code>127.0.0.1:9050</code>) adds 3-hop onion transport on top.</li>
+      <li><strong>Local LAN Only:</strong> LAN calls, Walkie-Talkie, and fast file share are currently unencrypted and restricted to your local Wi-Fi/hotspot.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h2>4. User Controls &amp; Deletion</h2>
+    <p>Block or report peers and messages anytime inside the app. Permanently erase all local data via <strong>Settings &rarr; Panic Wipe All Data &amp; Reset ID</strong> or by uninstalling the app.</p>
+    <p>Contact / Reports: <a href="https://github.com/kingshubh7/doomchat/issues">github.com/kingshubh7/doomchat/issues</a></p>
+  </div>
+</body>
+</html>

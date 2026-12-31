@@ -7,6 +7,7 @@
 
 # Compiled binaries & SDK artifacts
 *.apk
+*.aab
 *.zip
 build/
 sdk/

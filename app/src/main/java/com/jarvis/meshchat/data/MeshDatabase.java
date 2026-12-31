@@ -23,7 +23,7 @@ import java.util.List;
  */
 public class MeshDatabase extends SQLiteOpenHelper {
     private static final String DB_NAME = "meshchat.db";
-    private static final int DB_VERSION = 4;
+    private static final int DB_VERSION = 5;
     private static final String COL_CONV_ID = "conv_id";
 
     public MeshDatabase(Context context) {
@@ -38,6 +38,7 @@ public class MeshDatabase extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE channels (name TEXT PRIMARY KEY,description TEXT,passphrase TEXT,created_at INTEGER,unread INTEGER DEFAULT 0)");
         db.execSQL("CREATE TABLE unread (conv_id TEXT PRIMARY KEY,count INTEGER DEFAULT 0)");
         db.execSQL("CREATE TABLE outbox (packet_id TEXT PRIMARY KEY,target_id TEXT,packet_json TEXT NOT NULL,created_at INTEGER)");
+        db.execSQL("CREATE TABLE safety_reports (id TEXT PRIMARY KEY,peer_id TEXT,peer_name TEXT,conv_id TEXT,message_id TEXT,reason TEXT,snippet TEXT,created_at INTEGER)");
         insertDefaultChannel(db, "general", "Open nearby group chat");
         insertDefaultChannel(db, "emergency", "SOS & safety coordination");
         insertDefaultChannel(db, "friends", "Hangout channel");
@@ -67,6 +68,9 @@ public class MeshDatabase extends SQLiteOpenHelper {
         }
         if (oldVersion < 4) {
             tryExec(db, "ALTER TABLE peers ADD COLUMN onion_addr TEXT DEFAULT ''");
+        }
+        if (oldVersion < 5) {
+            tryExec(db, "CREATE TABLE IF NOT EXISTS safety_reports (id TEXT PRIMARY KEY,peer_id TEXT,peer_name TEXT,conv_id TEXT,message_id TEXT,reason TEXT,snippet TEXT,created_at INTEGER)");
         }
     }
 
@@ -447,12 +451,61 @@ public class MeshDatabase extends SQLiteOpenHelper {
         return out;
     }
 
+    public synchronized String saveSafetyReport(String peerId, String peerName, String convId,
+                                                  String messageId, String reason, String snippet) {
+        String id = "rep_" + System.currentTimeMillis();
+        ContentValues cv = new ContentValues();
+        cv.put("id", id);
+        cv.put("peer_id", peerId == null ? "" : peerId);
+        cv.put("peer_name", peerName == null ? "" : peerName);
+        cv.put("conv_id", convId == null ? "" : convId);
+        cv.put("message_id", messageId == null ? "" : messageId);
+        cv.put("reason", reason == null ? "" : reason);
+        cv.put("snippet", snippet == null ? "" : snippet);
+        cv.put("created_at", System.currentTimeMillis());
+        getWritableDatabase().insertWithOnConflict("safety_reports", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+        return id;
+    }
+
+    public synchronized int getSafetyReportCount() {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM safety_reports", null)) {
+            if (c.moveToFirst()) {
+                return c.getInt(0);
+            }
+        } catch (Exception ignored) {
+        }
+        return 0;
+    }
+
+    public synchronized List<String> getSafetyReports(int limit) {
+        List<String> out = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT id, peer_name, peer_id, reason, snippet, created_at FROM safety_reports ORDER BY created_at DESC LIMIT ?",
+                new String[]{String.valueOf(limit)})) {
+            while (c.moveToNext()) {
+                String line = "• " + c.getString(3) + " — " + c.getString(1) + " (" + c.getString(2) + ")";
+                String snip = c.getString(4);
+                if (snip != null && !snip.isEmpty()) {
+                    line += "\n  \"" + snip + "\"";
+                }
+                out.add(line);
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    public synchronized void clearSafetyReports() {
+        getWritableDatabase().delete("safety_reports", null, null);
+    }
+
     public synchronized void wipeAllData() {
         SQLiteDatabase db = getWritableDatabase();
         db.delete("messages", null, null);
         db.delete("peers", null, null);
         db.delete("unread", null, null);
         db.delete("outbox", null, null);
+        db.delete("safety_reports", null, null);
         db.delete("channels", null, null);
         insertDefaultChannel(db, "general", "Open nearby group chat");
         insertDefaultChannel(db, "emergency", "SOS & safety coordination");

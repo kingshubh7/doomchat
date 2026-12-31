@@ -75,7 +75,14 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
             }
         });
         buildShell();
-        requestMeshPermissions();
+        if (!this.app.prefs.hasAcceptedTerms()) {
+            SafetyHelper.showTermsDialog(this, true, () -> {
+                requestMeshPermissions();
+                renderTab(this.currentTab);
+            });
+        } else {
+            requestMeshPermissions();
+        }
         renderTab(this.currentTab);
     }
 
@@ -108,7 +115,7 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         updateChromeColors();
         renderTab(this.currentTab);
         updateStatusPill(this.app.router.getStatusSummary());
-        if (this.app.prefs.isMeshRunning() && !MeshService.isRunning()) {
+        if (this.app.prefs.hasAcceptedTerms() && this.app.prefs.isMeshRunning() && !MeshService.isRunning()) {
             if (Build.VERSION.SDK_INT < 34 || checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == 0 || checkSelfPermission("android.permission.BLUETOOTH_SCAN") == 0 || checkSelfPermission("android.permission.BLUETOOTH_ADVERTISE") == 0) {
                 MeshService.startService(this);
             }
@@ -302,11 +309,7 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
     }
 
     private void updateChromeColors() {
-        Window window = getWindow();
-        window.setStatusBarColor(this.theme.surface);
-        window.setNavigationBarColor(this.theme.surface);
-        int systemUiVisibility = window.getDecorView().getSystemUiVisibility();
-        window.getDecorView().setSystemUiVisibility(!this.theme.isDark ? systemUiVisibility | 8192 : systemUiVisibility & (-8193));
+        UiUtils.applyEdgeToEdge(this, this.rootLayout, this.theme.isDark);
         this.rootLayout.setBackgroundColor(this.theme.bg);
         View viewFindViewWithTag = this.rootLayout.findViewWithTag("topBar");
         if (viewFindViewWithTag != null) {
@@ -965,22 +968,29 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
 
     /* JADX INFO: renamed from: lambda$makePeerCard$25$com-jarvis-meshchat-ui-MainActivity, reason: not valid java name */
     /* synthetic */ boolean m213lambda$makePeerCard$25$comjarvismeshchatuiMainActivity(final Peer peer, View view) {
-        new AlertDialog.Builder(this).setTitle(peer.nickname).setMessage("Node ID: " + peer.nodeId + "\nSafety Fingerprint: " + peer.fingerprint + "\nLast seen: " + UiUtils.formatRelative(peer.lastSeen)).setPositiveButton("Open Private Chat", new DialogInterface.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.59
-            @Override // android.content.DialogInterface.OnClickListener
-            public final void onClick(DialogInterface dialogInterface, int i) {
-                MainActivity.this.m210lambda$makePeerCard$22$comjarvismeshchatuiMainActivity(peer, dialogInterface, i);
-            }
-        }).setNeutralButton(peer.trusted ? "Remove Trust" : "Mark Verified", new DialogInterface.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.60
-            @Override // android.content.DialogInterface.OnClickListener
-            public final void onClick(DialogInterface dialogInterface, int i) {
-                MainActivity.this.m211lambda$makePeerCard$23$comjarvismeshchatuiMainActivity(peer, dialogInterface, i);
-            }
-        }).setNegativeButton(peer.blocked ? "Unblock" : "Block Peer", new DialogInterface.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.61
-            @Override // android.content.DialogInterface.OnClickListener
-            public final void onClick(DialogInterface dialogInterface, int i) {
-                MainActivity.this.m212lambda$makePeerCard$24$comjarvismeshchatuiMainActivity(peer, dialogInterface, i);
-            }
-        }).show();
+        String[] actions = {
+                Lang.tr("Open Private Chat", "प्राइवेट चैट खोलें"),
+                peer.trusted ? Lang.tr("Remove Trust", "वेरिफ़िकेशन हटाएँ") : Lang.tr("Mark Verified", "वेरिफ़ाइड चिह्नित करें"),
+                peer.blocked ? Lang.tr("Unblock Peer", "पीयर अनब्लॉक करें") : Lang.tr("Block Peer", "पीयर ब्लॉक करें"),
+                Lang.tr("Report Peer", "पीयर की रिपोर्ट करें")
+        };
+        new AlertDialog.Builder(this)
+                .setTitle(peer.nickname + " • " + peer.nodeId)
+                .setItems(actions, (d, idx) -> {
+                    if (idx == 0) {
+                        MainActivity.this.m210lambda$makePeerCard$22$comjarvismeshchatuiMainActivity(peer, d, idx);
+                    } else if (idx == 1) {
+                        MainActivity.this.m211lambda$makePeerCard$23$comjarvismeshchatuiMainActivity(peer, d, idx);
+                    } else if (idx == 2) {
+                        MainActivity.this.m212lambda$makePeerCard$24$comjarvismeshchatuiMainActivity(peer, d, idx);
+                    } else if (idx == 3) {
+                        SafetyHelper.showReportDialog(
+                                MainActivity.this, peer.nodeId, peer.nickname,
+                                "dm:" + peer.nodeId, "", "", () -> renderTab(2));
+                    }
+                })
+                .setNegativeButton(Lang.tr("Close", "बंद करें"), null)
+                .show();
         return true;
     }
 
@@ -1067,35 +1077,52 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         linearLayoutMakeCard2.addView(buttonStyledButton4);
         linearLayout.addView(linearLayoutMakeCard2);
         addSpacer(linearLayout, 14);
-        addSectionLabel(linearLayout, Lang.tr("APPEARANCE (THEMES)", "थीम और लुक"));
+        addSectionLabel(linearLayout, Lang.tr("APPEARANCE (THEME)", "थीम"));
         LinearLayout linearLayoutMakeCard3 = makeCard();
-        for (final AppTheme appTheme5 : AppTheme.ALL) {
-            LinearLayout linearLayout3 = new LinearLayout(this);
-            linearLayout3.setOrientation(0);
-            linearLayout3.setGravity(16);
-            linearLayout3.setPadding(UiUtils.dp(this, 8.0f), UiUtils.dp(this, 10.0f), UiUtils.dp(this, 8.0f), UiUtils.dp(this, 10.0f));
-            boolean zEquals = appTheme5.id.equals(this.theme.id);
-            if (zEquals) {
-                linearLayout3.setBackground(UiUtils.roundRect(adjustAlpha(this.theme.accent, 0.16f), 10.0f, this));
+        String currentMode = this.app.prefs.getThemeId();
+        String[][] themeOptions = {
+                {AppTheme.MODE_SYSTEM, Lang.tr("System Default", "फ़ोन डिफ़ॉल्ट (System)"), Lang.tr("Auto switches with phone Dark / Light mode", "फ़ोन के डार्क/लाइट मोड के साथ अपने-आप बदलती है")},
+                {AppTheme.MODE_DARK, Lang.tr("Dark", "डार्क"), Lang.tr("Always use dark theme", "हमेशा डार्क थीम रखें")},
+                {AppTheme.MODE_LIGHT, Lang.tr("Light", "लाइट"), Lang.tr("Always use light theme", "हमेशा लाइट थीम रखें")}
+        };
+        int[] themeDots = {
+                AppTheme.isSystemDark(this) ? AppTheme.DARK.accent : AppTheme.LIGHT.accent,
+                AppTheme.DARK.accent,
+                AppTheme.LIGHT.accent
+        };
+        for (int ti = 0; ti < themeOptions.length; ti++) {
+            final String modeId = themeOptions[ti][0];
+            String modeTitle = themeOptions[ti][1];
+            String modeDesc = themeOptions[ti][2];
+            boolean selected = modeId.equals(currentMode);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(0);
+            row.setGravity(16);
+            row.setPadding(UiUtils.dp(this, 8.0f), UiUtils.dp(this, 10.0f), UiUtils.dp(this, 8.0f), UiUtils.dp(this, 10.0f));
+            if (selected) {
+                row.setBackground(UiUtils.roundRect(adjustAlpha(this.theme.accent, 0.16f), 10.0f, this));
             }
-            View view = new View(this);
-            view.setBackground(UiUtils.circle(appTheme5.accent));
-            LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(UiUtils.dp(this, 20.0f), UiUtils.dp(this, 20.0f));
-            layoutParams.rightMargin = UiUtils.dp(this, 12.0f);
-            linearLayout3.addView(view, layoutParams);
-            TextView textView2 = new TextView(this);
-            textView2.setText(appTheme5.label + (zEquals ? "  ✓" : ""));
-            textView2.setTextColor(this.theme.textPrimary);
-            textView2.setTextSize(14.0f);
-            textView2.setTypeface(null, zEquals ? 1 : 0);
-            linearLayout3.addView(textView2);
-            linearLayout3.setOnClickListener(new View.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.27
-                @Override // android.view.View.OnClickListener
-                public final void onClick(View view2) {
-                    MainActivity.this.m184lambda$buildSettingsTab$30$comjarvismeshchatuiMainActivity(appTheme5, view2);
-                }
-            });
-            linearLayoutMakeCard3.addView(linearLayout3);
+            View dot = new View(this);
+            dot.setBackground(UiUtils.circle(themeDots[ti]));
+            LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(UiUtils.dp(this, 20.0f), UiUtils.dp(this, 20.0f));
+            dotLp.rightMargin = UiUtils.dp(this, 12.0f);
+            row.addView(dot, dotLp);
+            LinearLayout textCol = new LinearLayout(this);
+            textCol.setOrientation(1);
+            TextView tvTitle = new TextView(this);
+            tvTitle.setText(modeTitle + (selected ? "  ✓" : ""));
+            tvTitle.setTextColor(this.theme.textPrimary);
+            tvTitle.setTextSize(14.0f);
+            tvTitle.setTypeface(null, selected ? 1 : 0);
+            TextView tvDesc = new TextView(this);
+            tvDesc.setText(modeDesc);
+            tvDesc.setTextColor(this.theme.textSecondary);
+            tvDesc.setTextSize(11.5f);
+            textCol.addView(tvTitle);
+            textCol.addView(tvDesc);
+            row.addView(textCol);
+            row.setOnClickListener(view2 -> applyThemeMode(modeId));
+            linearLayoutMakeCard3.addView(row);
         }
         linearLayout.addView(linearLayoutMakeCard3);
         addSpacer(linearLayout, 14);
@@ -1307,6 +1334,25 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         hybridCard.addView(pingTorBtn);
         linearLayout.addView(hybridCard);
         addSpacer(linearLayout, 14);
+        addSectionLabel(linearLayout, Lang.tr("SAFETY, PRIVACY & LEGAL", "सुरक्षा, प्राइवेसी और नियम"));
+        LinearLayout legalCard = makeCard();
+        int reportCount = this.app.db.getSafetyReportCount();
+        Button privacyBtn = styledButton(Lang.tr("Privacy Policy", "प्राइवेसी पॉलिसी"), this.theme.surface, this.theme.textPrimary);
+        privacyBtn.setOnClickListener(view2 -> SafetyHelper.openUrl(this, SafetyHelper.PRIVACY_POLICY_URL));
+        legalCard.addView(privacyBtn);
+        addSpacer(legalCard, 8);
+        Button termsBtn = styledButton(Lang.tr("Terms of Use & Community Rules", "उपयोग की शर्तें और नियम"), this.theme.surface, this.theme.textPrimary);
+        termsBtn.setOnClickListener(view2 -> SafetyHelper.showTermsDialog(this, false, null));
+        legalCard.addView(termsBtn);
+        addSpacer(legalCard, 8);
+        Button reportsBtn = styledButton(
+                Lang.tr("Local Safety Reports (" + reportCount + ")", "लोकल सेफ़्टी रिपोर्ट्स (" + reportCount + ")"),
+                this.theme.surface,
+                reportCount == 0 ? this.theme.textSecondary : this.theme.textPrimary);
+        reportsBtn.setOnClickListener(view2 -> SafetyHelper.showLocalReportsDialog(this, () -> renderTab(3)));
+        legalCard.addView(reportsBtn);
+        linearLayout.addView(legalCard);
+        addSpacer(linearLayout, 14);
         addSectionLabel(linearLayout, "EMERGENCY / PANIC WIPE");
         LinearLayout linearLayoutMakeCard7 = makeCard();
         TextView textView4 = new TextView(this);
@@ -1350,12 +1396,17 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         showStatusTagDialog();
     }
 
+    private void applyThemeMode(String modeId) {
+        this.app.prefs.setThemeId(modeId);
+        this.theme = AppTheme.byId(modeId);
+        updateChromeColors();
+        updateStatusPill(this.app.router.getStatusSummary());
+        renderTab(3);
+    }
+
     /* JADX INFO: renamed from: lambda$buildSettingsTab$30$com-jarvis-meshchat-ui-MainActivity, reason: not valid java name */
     /* synthetic */ void m184lambda$buildSettingsTab$30$comjarvismeshchatuiMainActivity(AppTheme appTheme, View view) {
-        this.app.prefs.setThemeId(appTheme.id);
-        this.theme = appTheme;
-        updateChromeColors();
-        renderTab(3);
+        applyThemeMode(appTheme.id);
     }
 
     /* JADX INFO: renamed from: lambda$buildSettingsTab$31$com-jarvis-meshchat-ui-MainActivity, reason: not valid java name */

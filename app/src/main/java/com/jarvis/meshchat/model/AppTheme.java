@@ -1,10 +1,36 @@
 package com.jarvis.meshchat.model;
 
+import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Color;
+import com.jarvis.meshchat.MeshApp;
 
-/* JADX INFO: loaded from: classes.dex */
+/**
+ * Simplified app theme system with exactly 3 user-selectable modes:
+ * - "system": follows the phone's Dark / Light mode automatically
+ * - "dark": always Dark
+ * - "light": always Light
+ */
 public class AppTheme {
-    public static final AppTheme[] ALL = {new AppTheme("midnight", "Midnight Blue", true, "#0B1220", "#111B2E", "#17233B", "#38BDF8", "#082032", "#0C4A6E", "#1E293B", "#F8FAFC", "#94A3B8", "#23314A"), new AppTheme("terminal", "Emerald Terminal (Bitchat)", true, "#050B08", "#0A1610", "#0F2218", "#22C55E", "#041A0C", "#14532D", "#12261B", "#DCFCE7", "#86EFAC", "#1B3B28"), new AppTheme("amoled", "AMOLED Pitch Black", true, "#000000", "#0E0E10", "#18181B", "#60A5FA", "#08182E", "#1E3A8A", "#1F2937", "#FFFFFF", "#A1A1AA", "#27272A"), new AppTheme("sunset", "Sunset Purple", true, "#140B24", "#1E1236", "#281847", "#F472B6", "#2A081A", "#701A75", "#2E1A4A", "#FDF4FF", "#D8B4FE", "#3B2361"), new AppTheme("light", "Clean Light", false, "#F1F5F9", "#FFFFFF", "#FFFFFF", "#0284C7", "#FFFFFF", "#0284C7", "#E2E8F0", "#0F172A", "#475569", "#CBD5E1")};
+    public static final String MODE_SYSTEM = "system";
+    public static final String MODE_DARK = "dark";
+    public static final String MODE_LIGHT = "light";
+    public static final String[] MODES = {MODE_SYSTEM, MODE_DARK, MODE_LIGHT};
+
+    public static final AppTheme DARK = new AppTheme(
+            MODE_DARK, "Dark", true,
+            "#0B1220", "#111B2E", "#17233B",
+            "#38BDF8", "#082032", "#0C4A6E", "#1E293B",
+            "#F8FAFC", "#94A3B8", "#23314A");
+
+    public static final AppTheme LIGHT = new AppTheme(
+            MODE_LIGHT, "Light", false,
+            "#F1F5F9", "#FFFFFF", "#FFFFFF",
+            "#0284C7", "#FFFFFF", "#0284C7", "#E2E8F0",
+            "#0F172A", "#475569", "#CBD5E1");
+
+    public static final AppTheme[] ALL = {DARK, LIGHT};
+
     public final int accent;
     public final int accentText;
     public final int bg;
@@ -21,30 +47,51 @@ public class AppTheme {
     public final int textPrimary;
     public final int textSecondary;
 
-    private AppTheme(String str, String str2, boolean z, String str3, String str4, String str5, String str6, String str7, String str8, String str9, String str10, String str11, String str12) {
-        this.id = str;
-        this.label = str2;
-        this.isDark = z;
-        this.bg = Color.parseColor(str3);
-        this.surface = Color.parseColor(str4);
-        this.card = Color.parseColor(str5);
-        this.accent = Color.parseColor(str6);
-        this.accentText = Color.parseColor(str7);
-        this.bubbleOut = Color.parseColor(str8);
-        this.bubbleIn = Color.parseColor(str9);
-        this.textPrimary = Color.parseColor(str10);
-        this.textSecondary = Color.parseColor(str11);
-        this.divider = Color.parseColor(str12);
+    private AppTheme(String id, String label, boolean isDark, String bg, String surface, String card,
+                     String accent, String accentText, String bubbleOut, String bubbleIn,
+                     String textPrimary, String textSecondary, String divider) {
+        this.id = id;
+        this.label = label;
+        this.isDark = isDark;
+        this.bg = Color.parseColor(bg);
+        this.surface = Color.parseColor(surface);
+        this.card = Color.parseColor(card);
+        this.accent = Color.parseColor(accent);
+        this.accentText = Color.parseColor(accentText);
+        this.bubbleOut = Color.parseColor(bubbleOut);
+        this.bubbleIn = Color.parseColor(bubbleIn);
+        this.textPrimary = Color.parseColor(textPrimary);
+        this.textSecondary = Color.parseColor(textSecondary);
+        this.divider = Color.parseColor(divider);
     }
 
-    public static AppTheme byId(String str) {
-        if (str != null) {
-            for (AppTheme appTheme : ALL) {
-                if (appTheme.id.equals(str)) {
-                    return appTheme;
-                }
-            }
+    public static boolean isSystemDark(Context ctx) {
+        if (ctx == null) {
+            return true;
         }
-        return ALL[0];
+        int uiMode = ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return uiMode == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    public static String normalizeMode(String raw) {
+        if (MODE_LIGHT.equals(raw)) {
+            return MODE_LIGHT;
+        }
+        if (MODE_DARK.equals(raw) || "midnight".equals(raw) || "terminal".equals(raw)
+                || "amoled".equals(raw) || "sunset".equals(raw)) {
+            return MODE_DARK;
+        }
+        return MODE_SYSTEM;
+    }
+
+    public static AppTheme byId(String modeOrId) {
+        String mode = normalizeMode(modeOrId);
+        if (MODE_LIGHT.equals(mode)) {
+            return LIGHT;
+        }
+        if (MODE_DARK.equals(mode)) {
+            return DARK;
+        }
+        return isSystemDark(MeshApp.get()) ? DARK : LIGHT;
     }
 }

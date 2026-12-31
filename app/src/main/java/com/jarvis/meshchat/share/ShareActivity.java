@@ -83,11 +83,6 @@ public class ShareActivity extends Activity implements ShareEngine.ShareListener
     }
 
     private void buildUi() {
-        Window window = getWindow();
-        window.setStatusBarColor(this.theme.surface);
-        window.setNavigationBarColor(this.theme.surface);
-        int systemUiVisibility = window.getDecorView().getSystemUiVisibility();
-        window.getDecorView().setSystemUiVisibility(!this.theme.isDark ? systemUiVisibility | 8192 : systemUiVisibility & (-8193));
         LinearLayout linearLayout = new LinearLayout(this);
         linearLayout.setOrientation(1);
         linearLayout.setBackgroundColor(this.theme.bg);
@@ -181,6 +176,7 @@ public class ShareActivity extends Activity implements ShareEngine.ShareListener
         });
         this.progressCard.addView(button, layoutParams2);
         setContentView(linearLayout);
+        UiUtils.applyEdgeToEdge(this, linearLayout, this.theme.isDark);
     }
 
     /* JADX INFO: renamed from: lambda$buildUi$0$com-jarvis-meshchat-share-ShareActivity, reason: not valid java name */

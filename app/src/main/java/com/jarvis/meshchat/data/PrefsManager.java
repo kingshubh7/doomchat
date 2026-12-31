@@ -90,10 +90,18 @@ public class PrefsManager {
     }
 
     public String getThemeId() {
-        return this.sp.getString("theme_id", "midnight");
+        String raw = this.sp.getString("theme_id", "system");
+        if ("light".equals(raw) || "dark".equals(raw) || "system".equals(raw)) {
+            return raw;
+        }
+        // Migrate removed legacy custom themes cleanly
+        return "dark";
     }
 
     public void setThemeId(String id) {
+        if (!"light".equals(id) && !"dark".equals(id) && !"system".equals(id)) {
+            id = "system";
+        }
         this.sp.edit().putString("theme_id", id).apply();
     }
 
@@ -478,5 +486,13 @@ public class PrefsManager {
 
     public void setAppLanguage(String lang) {
         this.sp.edit().putString("app_lang", "hi".equals(lang) ? "hi" : "en").apply();
+    }
+
+    public boolean hasAcceptedTerms() {
+        return this.sp.getBoolean("accepted_ugc_terms_v1", false);
+    }
+
+    public void setAcceptedTerms(boolean accepted) {
+        this.sp.edit().putBoolean("accepted_ugc_terms_v1", accepted).apply();
     }
 }

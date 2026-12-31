@@ -337,6 +337,7 @@ public class CallActivity extends Activity implements CallEngine.RemoteVideoList
         this.activeControls.addView(textViewMakeRoundButton3, new LinearLayout.LayoutParams(UiUtils.dp(this, 56.0f), UiUtils.dp(this, 56.0f)));
         frameLayout.addView(this.activeControls, layoutParams6);
         setContentView(frameLayout);
+        UiUtils.applyEdgeToEdge(this, frameLayout, true);
     }
 
     /* JADX INFO: renamed from: lambda$buildUi$2$com-jarvis-meshchat-call-CallActivity, reason: not valid java name */
