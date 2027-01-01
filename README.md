@@ -1,16 +1,19 @@
-# DoomChat (`com.jarvis.meshchat`) — Recovered & Patched Project
+# DoomChat (`com.jarvis.meshchat`) — v2.17.0
 
-- **Original APK:** `orig/base.apk` (`v2.12.2`, `versionCode 16`)
-- **Fixed APK:** `DoomChat-v2.12.3-fixed.apk` (`v2.12.3`, `versionCode 17`, v2+v3 signed, 4-byte aligned)
-- **Full Audit Report:** [AUDIT_REPORT.md](AUDIT_REPORT.md)
+- **Latest Release:** [`v2.17.0`](https://github.com/kingshubh7/doomchat/releases/latest) (`versionCode 24`, `targetSdk 36` / Android 16, v2+v3 signed APK + validated Play Store `.aab`)
+- **User Manual (PDF):** `DoomChat-v2.17.0-User-Manual.pdf` (attached on every GitHub Release)
+- **Original Backup:** `orig/base.apk` (`v2.12.2`, `versionCode 16`)
+- **Privacy Policy:** [PRIVACY_POLICY.md](PRIVACY_POLICY.md) • **Full Audit Report:** [AUDIT_REPORT.md](AUDIT_REPORT.md)
 
 ## Folder Layout
 - `orig/base.apk` — Untouched original backup
-- `DoomChat-v2.12.3-fixed.apk` — Rebuilt, aligned, signed APK ready to install
-- `doomchat-dev.jks` — Signing keystore (alias `doomchat`, RSA-2048)
-- `apktool_out/` — Patched smali, `AndroidManifest.xml`, and `res/` (rebuildable on-device via `apktool b`)
-- `app/src/main/java/` — Recreated Java source tree (28 files, decompiled from patched APK)
-- `app/src/main/res/` & `app/src/main/AndroidManifest.xml` — App resources & manifest
+- `DoomChat-v2.17.0.apk` / `DoomChat-v2.17.0.aab` — Latest signed APK & Play Store App Bundle (gitignored; download from [GitHub Releases](https://github.com/kingshubh7/doomchat/releases/latest))
+- `DoomChat-v2.17.0-User-Manual.pdf` — Updated 6-page vector PDF setup & feature manual
+- `doomchat-v214-dev.jks` / `doomchat-dev.jks` — Signing keystores (excluded from Git via `.gitignore`)
+- `app/src/main/java/` — Hardened Java source tree (zero third-party trackers/SDKs)
+- `app/src/main/res/` & `app/src/main/AndroidManifest.xml` — Adaptive icons, network security config, manifest
+- `scripts/doomchat-tor.sh` & `scripts/TERMUX_GUIDE.md` — Zero-server Termux Tor P2P helper kit
+- `docs/` — GitHub Pages `privacy-policy.html` & `terms.html`
 - `analysis/` — Initial `aapt2` manifest, resources, and DEX overview dumps
 
 ## Fixes Applied in `v2.12.3`
@@ -45,23 +48,43 @@ All major security, reliability, and performance upgrades have been implemented 
 - **`ShareEngine.java` & `ShareActivity.java`**: 30s socket timeouts, non-negative size & filename sanitization, `AtomicBoolean` transfer lock, debounced peer refresh.
 - **`UiUtils.java`, `RadarView.java`, `NotificationHelper.java`, `MeshService.java`, `MainActivity.java`, `ChatActivity.java`**: Two-pass `inSampleSize` image decoding, cached `SweepGradient`, old channel deletion & collision-free SOS IDs, `WakeLock` renewal, debounced tab refresh + `pttPressed` guard + `onPause()` TX stop, `REQ_PTT_AUDIO` handling, off-UI-thread media/file processing (no double-GZIP), `getLatestMessages()` read receipts, contact-card locked-network check.
 
-## What's New in `v2.14.0`
-- **In-chat `Block Peer` / `Unblock Peer` (`ChatActivity`)** — Added directly inside the DM 3-dot (`⋮`) menu below `Clear Chat History`, with confirmation dialog and `🚫 Blocked` chat subtitle.
-- **`BLOCKED PEERS` in Settings (`MainActivity`, `MeshRouter`)** — Lists all blocked peers even after deleting their chat history, with one-tap confirmation to unblock. Unified `setPeerBlocked()` also clears `authorized`/`pendingRequest`.
-- **Zero-Server Hybrid Tor P2P (`TorMeshTransport`, `MeshService`, `MeshDatabase` v4)** — Optional loopback-only Tor SOCKS5 (`127.0.0.1:9050`) + v3 Onion Service (`127.0.0.1:45690`) transport with `AUTO` (hybrid online ↔ offline BLE/LAN fallback), `OFFLINE`, and `ONLINE` modes, signed `.onion` discovery in `HELLO`, and TOFU-pinned `doomchat://onion?...` invites.
-- **Termux helper kit (`scripts/doomchat-tor.sh`, `scripts/TERMUX_GUIDE.md`)** — Sets up local-only Tor in Termux and prints your `.onion:45690` address.
+## Release History (`v2.14.0` → `v2.17.0`)
 
-## Compiling `app/` into a New APK
-To compile the hardened Java source (`app/src/main/java/`) into a new APK directly on Termux or PC:
-1. Place an official Android SDK `android.jar` (API 34 or 35) at `sdk/android.jar` (or set `ANDROID_JAR=/path/to/android.jar`).
-2. Provide your own signing keystore at `doomchat-dev.jks` (excluded from Git via `.gitignore`) or set `KEYSTORE=/path/to/your.jks` and `KS_ALIAS=<alias>`.
+### `v2.17.0` — Modern WhatsApp-Style UI & Zero-Permission Contacts Invite
+- Crisp **Dark** (`#0B141A` / `#005C4B` bubbles / `#22C55E`) and **Light** (`#F0F2F5` / `#008069`) palettes (3 modes: **System Default**, **Dark**, **Light**).
+- Compact edge-to-edge **Chats** & **Channels** rows with circular avatars, timestamps, unread badges, hairline dividers, and circular chat header avatars (`ChatActivity`).
+- **Grouped Settings (7 compact rows)** replacing sprawling cards (*Account & Identity*, *Chats & Theme*, *Privacy & Security*, *Online P2P (Tor)*, *Mesh & Notifications*, *Invite Friends & Share*, *Help, Legal & Reset*).
+- **Floating `+` button & top `⋮` Quick Actions menu** with Android's **no-permission Contacts Picker** (**zero `READ_CONTACTS` permission**, Play Store-safe) to invite friends via **WhatsApp**, **SMS**, or **Any App** with the latest GitHub link, setup guide, and optional 24h one-time Tor link.
+
+### `v2.16.0` — One-Time & Expiring Online Invite Links
+- Added `invite_tokens` SQLite table (`MeshDatabase` v6) storing **SHA-256 hashes** of 128-bit tokens (cleared on Panic Wipe).
+- Generate **One-Time (1h / 24h / 7d)**, **Reusable (24h)**, or **Permanent** `doomchat://onion?...` links; ECDSA-signed `inv1|` claim verification auto-burns one-time links on first join and queues in outbox while offline.
+- **Manage Active Invites** dialog with remaining expiry timer, individual **Revoke**, and **Revoke All**.
+
+### `v2.15.0` — Simplified 3-Mode Themes & Play Store API 36 Prep
+- Simplified theme picker to **System Default** (auto follows phone Dark/Light), **Dark**, and **Light**.
+- Upgraded `targetSdk 36` (Android 16) with Edge-to-Edge `UiUtils.applyEdgeToEdge(...)`, UGC Terms consent & **Report Peer/Message** (`SafetyHelper`, `MeshDatabase` v5 `safety_reports`), `network_security_config.xml` (cleartext loopback-only), adaptive launcher icons, removed `USE_FULL_SCREEN_INTENT`, and added signed `.aab` bundle builds via `bundletool`.
+
+### `v2.14.1` – `v2.14.2` — Live Online/Offline Status & Quiet Background Sync
+- Live `🟢 Online` / `⚪ Offline` indicators across Home, Peers, and Chat headers (4s Tor probe with 2-miss debounce).
+- Silent `CH_STATUS` notification updates only on real state transitions; background beacons slowed to **15 min** (normal) / **30 min** (Battery Saver) with `SCAN_MODE_LOW_POWER`.
+
+### `v2.14.0` — Block/Unblock Peers & Zero-Server Hybrid Tor P2P
+- **In-chat `Block Peer` / `Unblock Peer` (`ChatActivity`)** inside the DM 3-dot (`⋮`) menu, plus **`BLOCKED PEERS`** management in Settings (persists even after deleting chat history).
+- **Zero-Server Hybrid Tor P2P (`TorMeshTransport`, `MeshService`, `MeshDatabase` v4)** — loopback-only Tor SOCKS5 (`127.0.0.1:9050`) + v3 Onion Service (`127.0.0.1:45690`) with `AUTO` / `OFFLINE` / `ONLINE` modes, signed `.onion` discovery in `HELLO`, and TOFU-pinned `doomchat://onion?...` invites.
+- **Termux helper kit (`scripts/doomchat-tor.sh`, `scripts/TERMUX_GUIDE.md`)** — sets up local-only Tor in Termux and prints your `.onion:45690` address.
+
+## Compiling `app/` into a New APK & AAB
+To compile the Java source directly on Termux or PC:
+1. Place official Android SDK **`android-36.jar`** at `sdk/android-36.jar` (and `bundletool.jar` at `sdk/bundletool.jar` for `.aab`).
+2. Provide your signing keystore (`KEYSTORE=/path/to/your.jks`, `KS_ALIAS=<alias>`). Note: `v2.14.0–v2.17.0` share `doomchat-v214-dev.jks` (excluded from Git).
 3. Run:
    ```bash
    KS_PASS='<your-password>' bash build.sh
    ```
-   (Uses `aapt2`, `javac`, `d8`, Python 4-byte zipalign, and `apksigner`.)
+   (Uses `aapt2`, `javac`, `d8`, Python 4-byte zipalign, `apksigner`, `jarsigner`, and `bundletool validate`.)
 
-> Download the prebuilt hardened APK from the [GitHub Releases](../../releases) page.
+> Download the prebuilt signed APK, AAB, Termux Tor Kit, and User Manual PDF from the [GitHub Releases](https://github.com/kingshubh7/doomchat/releases/latest) page.
 
 ## Repository Structure
 - `app/src/main/java/com/jarvis/meshchat/` — 27 hardened Android Java source files (zero external dependencies)

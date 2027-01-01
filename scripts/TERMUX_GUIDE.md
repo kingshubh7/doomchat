@@ -70,17 +70,16 @@ pkill tor
 
 ---
 
-## 4. DoomChat ऐप में सेटअप करें (एक बार)
+## 4. DoomChat ऐप में सेटअप करें (एक बार, `v2.17.0+`)
 
-1. DoomChat खोलें → **Settings** → **`HYBRID / ONLINE P2P (TOR)`**
-2. **Mode** को **`AUTO`** (हाइब्रिड) रखें:
-   - इंटरनेट + Tor चालू रहते ही ऑनलाइन मैसेज **Tor** से जाएँगे।
+1. DoomChat खोलें → **Settings** → **`Online P2P (Tor)`**
+2. **Mode** को **`AUTO`** रखें:
+   - इंटरनेट + Tor चालू रहते ही लाइव स्टेटस **`🟢 Online`** दिखेगा और मैसेज **Tor** से जाएँगे।
    - इंटरनेट या Tor बंद होते ही ऐप अपने-आप ऑफ़लाइन **BLE + Wi-Fi/LAN** मेश पर शिफ्ट हो जाएगी।
-3. **`Set My .onion Address`** में Termux से मिला `.onion:45690` पता पेस्ट करें और सेव करें।
-4. **`Copy My Online Invite Link`** टैप करके अपना `doomchat://onion?...` लिंक अपने दोस्त को एक बार भेज दें।
-5. दोस्त के फ़ोन में **Settings → `Add Online Peer (.onion Invite)`** में वह लिंक पेस्ट करें (दोनों तरफ़ एक-दूसरे को जोड़ लें)।
-6. संवेदनशील बात शुरू करने से पहले **Safety Fingerprint** ज़रूर मिलाएँ।
-7. **`Check Tor & Ping Online Peers`** दबाएँ—स्टेटस **`🟢 Tor P2P Active (SOCKS 9050)`** दिखना चाहिए।
+3. **`Set My .onion Address`** में Termux से मिला `.onion:45690` पता पेस्ट करके सेव करें।
+4. **`Create Invite Link (1-Time / Expiring)`** दबाकर **One-Time (1h / 24h / 7d)**, **Reusable (24h)** या **Permanent** `doomchat://onion?...` लिंक बनाएँ और दोस्त को भेजें। *(रद्द करने के लिए **`Manage Active Invites`** देखें।)*
+5. दोस्त के फ़ोन में **Settings → `Online P2P (Tor)` → `Add Online Peer (.onion Invite)`** (या होम स्क्रीन के **`+`** बटन से) वह लिंक पेस्ट करें।
+6. संवेदनशील बात शुरू करने से पहले **Safety Fingerprint** ज़रूर मिलाएँ, और **`Check Tor & Ping Peers`** से टेस्ट करें।
 
 ---
 

@@ -26,7 +26,8 @@
     <ul>
       <li><strong>Bluetooth / Nearby Devices &amp; Location:</strong> Offline BLE mesh discovery (<code>neverForLocation</code> on <code>BLUETOOTH_SCAN</code>) and optional GPS pins you send.</li>
       <li><strong>Mic / Camera / Biometric / Notifications:</strong> Only for voice notes, calls, Walkie-Talkie, photos, optional Locked Chats, and alerts.</li>
-      <li><strong>E2EE:</strong> Private DMs and passphrase-locked channels use AES-256-GCM + ECDSA. Optional local Termux Tor P2P (<code>127.0.0.1:9050</code>) adds 3-hop onion transport on top.</li>
+      <li><strong>Contacts Picker (No <code>READ_CONTACTS</code>):</strong> DoomChat does not request <code>READ_CONTACTS</code>; inviting friends uses Android's one-time system picker locally to launch WhatsApp/SMS.</li>
+      <li><strong>E2EE:</strong> Private DMs and passphrase-locked channels use AES-256-GCM + ECDSA. Optional local Termux Tor P2P (<code>127.0.0.1:9050</code>) adds 3-hop onion transport on top. One-time invite tokens are stored only as SHA-256 hashes locally.</li>
       <li><strong>Local LAN Only:</strong> LAN calls, Walkie-Talkie, and fast file share are currently unencrypted and restricted to your local Wi-Fi/hotspot.</li>
     </ul>
   </div>

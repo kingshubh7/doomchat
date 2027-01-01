@@ -9,7 +9,7 @@ DoomChat does **not** operate any central server, cloud database, analytics serv
 
 ## 2. Data Stored Locally on Your Device
 All data created by DoomChat stays **locally inside your phone's private app storage** (`allowBackup="false"`):
-- Messages, media files, channels, discovered peers, blocked peers, and local safety reports.
+- Messages, media files, channels, discovered peers, blocked peers, local safety reports, and SHA-256 hashes of any one-time/expiring invite tokens you generate (`invite_tokens`).
 - Your randomly generated Node ID and P-256 EC keypair (private key sealed with Android Keystore).
 - Chat Lock PIN (salted PBKDF2-HMAC-SHA256) and channel passphrases (Keystore-sealed).
 
@@ -20,6 +20,7 @@ All data created by DoomChat stays **locally inside your phone's private app sto
 - **Microphone (`RECORD_AUDIO`):** Only when recording voice notes, using Walkie-Talkie (PTT), or placing LAN voice/video calls.
 - **Camera (`CAMERA`):** Only when capturing a photo or placing a LAN video call.
 - **Biometric (`USE_BIOMETRIC`):** Optional fingerprint unlock for hidden Locked Chats.
+- **Contacts Picker (No `READ_CONTACTS` Permission):** DoomChat does **not** declare or request `READ_CONTACTS`. When you tap **Invite from Contacts**, Android's system picker grants one-time access only to the single contact name/number you select so you can open WhatsApp or SMS locally. Nothing is ever uploaded.
 - **Internet & Local Network (`INTERNET`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`):** Same-Wi-Fi/Hotspot LAN mesh, LAN calls/file sharing, and optional user-configured local SOCKS5/Tor P2P proxy (`127.0.0.1:9050`).
 
 ## 4. Encryption Disclosure
