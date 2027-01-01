@@ -19,15 +19,15 @@ public class AppTheme {
 
     public static final AppTheme DARK = new AppTheme(
             MODE_DARK, "Dark", true,
-            "#0B1220", "#111B2E", "#17233B",
-            "#38BDF8", "#082032", "#0C4A6E", "#1E293B",
-            "#F8FAFC", "#94A3B8", "#23314A");
+            "#0B141A", "#111B21", "#182229",
+            "#22C55E", "#042110", "#005C4B", "#1F2C34",
+            "#E9EDEF", "#8696A0", "#1F2C34");
 
     public static final AppTheme LIGHT = new AppTheme(
             MODE_LIGHT, "Light", false,
-            "#F1F5F9", "#FFFFFF", "#FFFFFF",
-            "#0284C7", "#FFFFFF", "#0284C7", "#E2E8F0",
-            "#0F172A", "#475569", "#CBD5E1");
+            "#F0F2F5", "#FFFFFF", "#FFFFFF",
+            "#008069", "#FFFFFF", "#008069", "#FFFFFF",
+            "#111B21", "#667781", "#E9EDEF");
 
     public static final AppTheme[] ALL = {DARK, LIGHT};
 

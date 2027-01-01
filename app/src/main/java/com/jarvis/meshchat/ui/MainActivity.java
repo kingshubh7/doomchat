@@ -6,11 +6,14 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.ContactsContract;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
@@ -34,6 +37,7 @@ import com.jarvis.meshchat.model.Channel;
 import com.jarvis.meshchat.model.ChatMessage;
 import com.jarvis.meshchat.model.Peer;
 import com.jarvis.meshchat.share.ShareActivity;
+import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -41,8 +45,10 @@ import java.util.List;
 /* JADX INFO: loaded from: classes.dex */
 public class MainActivity extends Activity implements MeshRouter.MeshListener {
     private static final int REQ_PERMS = 2001;
+    private static final int REQ_PICK_CONTACT = 2004;
     private static final int REQ_PTT_AUDIO = 2003;
     private static final int REQ_RINGTONE = 2002;
+    private static final String RELEASE_URL = "https://github.com/kingshubh7/doomchat/releases/latest";
     private static final int TAB_CHANNELS = 1;
     private static final int TAB_CHATS = 0;
     private static final int TAB_PEERS = 2;
@@ -50,6 +56,7 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
     private MeshApp app;
     private LinearLayout bottomBar;
     private FrameLayout contentFrame;
+    private TextView fabBtn;
     private TextView pttSpeakerStatus;
     private LinearLayout rootLayout;
     private TextView statusPill;
@@ -219,44 +226,54 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         });
         linearLayout2.addView(this.statusPill);
         linearLayout.addView(linearLayout2);
-        TextView textView = new TextView(this);
-        textView.setText("⚡ Share");
-        textView.setTextColor(this.theme.accentText);
-        textView.setTextSize(12.0f);
-        textView.setTypeface(null, 1);
-        textView.setGravity(17);
-        textView.setPadding(UiUtils.dp(this, 12.0f), UiUtils.dp(this, 8.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 8.0f));
-        textView.setBackground(UiUtils.roundRect(this.theme.accent, 20.0f, this));
-        textView.setOnClickListener(new View.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.72
-            @Override // android.view.View.OnClickListener
-            public final void onClick(View view) {
-                MainActivity.this.m205lambda$buildShell$2$comjarvismeshchatuiMainActivity(view);
-            }
-        });
-        LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(-2, -2);
-        layoutParams.rightMargin = UiUtils.dp(this, 8.0f);
-        linearLayout.addView(textView, layoutParams);
         TextView textView2 = new TextView(this);
         textView2.setText("SOS");
         textView2.setTextColor(-1);
-        textView2.setTextSize(12.0f);
+        textView2.setTextSize(11.5f);
         textView2.setTypeface(null, 1);
         textView2.setGravity(17);
-        textView2.setPadding(UiUtils.dp(this, 14.0f), UiUtils.dp(this, 8.0f), UiUtils.dp(this, 14.0f), UiUtils.dp(this, 8.0f));
-        textView2.setBackground(UiUtils.roundRect(this.theme.sos, 20.0f, this));
+        textView2.setPadding(UiUtils.dp(this, 12.0f), UiUtils.dp(this, 7.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 7.0f));
+        textView2.setBackground(UiUtils.roundRect(this.theme.sos, 18.0f, this));
         textView2.setOnClickListener(new View.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.73
             @Override // android.view.View.OnClickListener
             public final void onClick(View view) {
                 MainActivity.this.m206lambda$buildShell$3$comjarvismeshchatuiMainActivity(view);
             }
         });
-        linearLayout.addView(textView2);
+        LinearLayout.LayoutParams sosLp = new LinearLayout.LayoutParams(-2, -2);
+        sosLp.rightMargin = UiUtils.dp(this, 6.0f);
+        linearLayout.addView(textView2, sosLp);
+        TextView moreBtn = new TextView(this);
+        moreBtn.setTag("moreBtn");
+        moreBtn.setText("⋮");
+        moreBtn.setTextSize(22.0f);
+        moreBtn.setTypeface(null, 1);
+        moreBtn.setGravity(17);
+        moreBtn.setPadding(UiUtils.dp(this, 10.0f), UiUtils.dp(this, 2.0f), UiUtils.dp(this, 6.0f), UiUtils.dp(this, 2.0f));
+        moreBtn.setOnClickListener(v -> showTopOverflowMenu());
+        linearLayout.addView(moreBtn);
         this.rootLayout.addView(linearLayout, new LinearLayout.LayoutParams(-1, -2));
         View view = new View(this);
         view.setTag("divider");
         this.rootLayout.addView(view, new LinearLayout.LayoutParams(-1, 1));
+        FrameLayout bodyOverlay = new FrameLayout(this);
         this.contentFrame = new FrameLayout(this);
-        this.rootLayout.addView(this.contentFrame, new LinearLayout.LayoutParams(-1, 0, 1.0f));
+        bodyOverlay.addView(this.contentFrame, new FrameLayout.LayoutParams(-1, -1));
+        this.fabBtn = new TextView(this);
+        this.fabBtn.setText("+");
+        this.fabBtn.setTextSize(28.0f);
+        this.fabBtn.setTypeface(null, 0);
+        this.fabBtn.setGravity(17);
+        if (Build.VERSION.SDK_INT >= 21) {
+            this.fabBtn.setElevation(UiUtils.dp(this, 6.0f));
+        }
+        this.fabBtn.setOnClickListener(v -> showNewChatSheet());
+        FrameLayout.LayoutParams fabLp = new FrameLayout.LayoutParams(UiUtils.dp(this, 56.0f), UiUtils.dp(this, 56.0f));
+        fabLp.gravity = Gravity.BOTTOM | Gravity.END;
+        fabLp.rightMargin = UiUtils.dp(this, 18.0f);
+        fabLp.bottomMargin = UiUtils.dp(this, 18.0f);
+        bodyOverlay.addView(this.fabBtn, fabLp);
+        this.rootLayout.addView(bodyOverlay, new LinearLayout.LayoutParams(-1, 0, 1.0f));
         View view2 = new View(this);
         view2.setTag("divider");
         this.rootLayout.addView(view2, new LinearLayout.LayoutParams(-1, 1));
@@ -317,6 +334,14 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
             viewFindViewWithTag.setBackgroundColor(this.theme.surface);
         }
         this.titleView.setTextColor(this.theme.textPrimary);
+        View moreView = this.rootLayout.findViewWithTag("moreBtn");
+        if (moreView instanceof TextView) {
+            ((TextView) moreView).setTextColor(this.theme.textPrimary);
+        }
+        if (this.fabBtn != null) {
+            this.fabBtn.setTextColor(this.theme.accentText);
+            this.fabBtn.setBackground(UiUtils.circle(this.theme.accent));
+        }
         this.bottomBar.setBackgroundColor(this.theme.surface);
         for (int i = 0; i < this.rootLayout.getChildCount(); i++) {
             View childAt = this.rootLayout.getChildAt(i);
@@ -369,12 +394,19 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
     private void renderTab(int i) {
         this.peersModeText = null;
         updateTabHighlights();
+        if (this.fabBtn != null) {
+            this.fabBtn.setVisibility(i == TAB_SETTINGS ? View.GONE : View.VISIBLE);
+        }
         this.contentFrame.removeAllViews();
         ScrollView scrollView = new ScrollView(this);
         scrollView.setFillViewport(true);
         LinearLayout linearLayout = new LinearLayout(this);
         linearLayout.setOrientation(1);
-        linearLayout.setPadding(UiUtils.dp(this, 14.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 14.0f), UiUtils.dp(this, 24.0f));
+        if (i == TAB_CHATS || i == TAB_CHANNELS) {
+            linearLayout.setPadding(0, UiUtils.dp(this, 4.0f), 0, UiUtils.dp(this, 88.0f));
+        } else {
+            linearLayout.setPadding(UiUtils.dp(this, 14.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 14.0f), UiUtils.dp(this, i == TAB_SETTINGS ? 28.0f : 88.0f));
+        }
         scrollView.addView(linearLayout);
         this.contentFrame.addView(scrollView, new FrameLayout.LayoutParams(-1, -1));
         switch (i) {
@@ -395,48 +427,20 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
 
     private void buildChatsTab(LinearLayout linearLayout) {
         String strTr;
-        LinearLayout linearLayout2 = new LinearLayout(this);
-        linearLayout2.setOrientation(0);
-        linearLayout2.setGravity(16);
-        linearLayout2.setPadding(UiUtils.dp(this, 14.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 14.0f), UiUtils.dp(this, 12.0f));
-        linearLayout2.setBackground(UiUtils.roundRectStroke(this.theme.card, adjustAlpha(this.theme.accent, 0.35f), 1.0f, 16.0f, this));
-        TextView textView = new TextView(this);
-        textView.setText("📡");
-        textView.setTextSize(24.0f);
-        textView.setPadding(0, 0, UiUtils.dp(this, 12.0f), 0);
-        linearLayout2.addView(textView);
-        LinearLayout linearLayout3 = new LinearLayout(this);
-        linearLayout3.setOrientation(1);
-        linearLayout3.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
-        TextView textView2 = new TextView(this);
-        textView2.setText("Offline Mesh Ready • ID " + this.app.prefs.getNodeId());
-        textView2.setTextColor(this.theme.textPrimary);
-        textView2.setTextSize(13.5f);
-        textView2.setTypeface(null, 1);
-        TextView textView3 = new TextView(this);
-        textView3.setText("BLE + Hotspot LAN • Relayed: " + this.app.router.getTotalRelayedCount() + " pkts • Key: " + this.app.crypto.getMyFingerprint());
-        textView3.setTextColor(this.theme.textSecondary);
-        textView3.setTextSize(11.5f);
-        linearLayout3.addView(textView2);
-        linearLayout3.addView(textView3);
-        linearLayout2.addView(linearLayout3);
-        linearLayout.addView(linearLayout2);
-        addSpacer(linearLayout, 12);
         int lockedChatCount = this.app.prefs.getLockedChatCount();
         if (lockedChatCount > 0) {
-            linearLayout.addView(makeConversationCard("__locked__", "Locked Chats", lockedChatCount + " chat" + (lockedChatCount > 1 ? "s" : "") + " hidden • Tap to unlock", "", "🔒", Color.parseColor("#475569"), getLockedUnreadTotal(), "LOCKED", new Runnable() { // from class: com.jarvis.meshchat.ui.MainActivity.4
+            linearLayout.addView(makeConversationCard("__locked__", Lang.tr("Locked Chats", "लॉक की गई चैट्स"), lockedChatCount + " chat" + (lockedChatCount > 1 ? "s" : "") + " hidden • Tap to unlock", "", "🔒", Color.parseColor("#475569"), getLockedUnreadTotal(), "", new Runnable() { // from class: com.jarvis.meshchat.ui.MainActivity.4
                 @Override // java.lang.Runnable
                 public final void run() {
                     MainActivity.this.m169lambda$buildChatsTab$5$comjarvismeshchatuiMainActivity();
                 }
             }));
-            addSpacer(linearLayout, 12);
+            addListDivider(linearLayout, 78);
         }
         if (!this.app.prefs.isChatLocked("nearby")) {
-            addSectionLabel(linearLayout, "PUBLIC MESH");
             ChatMessage lastMessage = this.app.db.getLastMessage("nearby");
             int unread = this.app.db.getUnread("nearby");
-            View viewMakeConversationCard = makeConversationCard("nearby", "Nearby Broadcast", lastMessage != null ? lastMessage.senderName + ": " + lastMessage.text : "Talk to everyone in offline mesh range", lastMessage != null ? UiUtils.formatRelative(lastMessage.timestamp) : "", "NB", this.theme.accent, unread, "MESH", new Runnable() { // from class: com.jarvis.meshchat.ui.MainActivity.5
+            View viewMakeConversationCard = makeConversationCard("nearby", Lang.tr("Nearby Broadcast", "आस-पास ब्रॉडकास्ट"), lastMessage != null ? lastMessage.senderName + ": " + lastMessage.text : Lang.tr("Talk to everyone in offline mesh range", "ऑफ़लाइन मेश रेंज में सभी से बात करें"), lastMessage != null ? UiUtils.formatRelative(lastMessage.timestamp) : "", "NB", this.theme.accent, unread, "MESH", new Runnable() { // from class: com.jarvis.meshchat.ui.MainActivity.5
                 @Override // java.lang.Runnable
                 public final void run() {
                     MainActivity.this.m170lambda$buildChatsTab$6$comjarvismeshchatuiMainActivity();
@@ -449,9 +453,16 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
                 }
             });
             linearLayout.addView(viewMakeConversationCard);
-            addSpacer(linearLayout, 14);
+            addListDivider(linearLayout, 78);
         }
-        addSectionLabel(linearLayout, "PRIVATE ENCRYPTED DMs");
+        TextView dmHdr = new TextView(this);
+        dmHdr.setText(Lang.tr("CHATS", "चैट्स"));
+        dmHdr.setTextColor(this.theme.textSecondary);
+        dmHdr.setTextSize(11.0f);
+        dmHdr.setTypeface(null, 1);
+        dmHdr.setLetterSpacing(0.08f);
+        dmHdr.setPadding(UiUtils.dp(this, 16.0f), UiUtils.dp(this, 14.0f), UiUtils.dp(this, 16.0f), UiUtils.dp(this, 6.0f));
+        linearLayout.addView(dmHdr);
         int i = 0;
         for (final String str : this.app.db.getDmConversationIds()) {
             if (!this.app.prefs.isChatLocked(str)) {
@@ -461,11 +472,11 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
                 final String str2 = peer != null ? peer.nickname : "Node-" + strSubstring.substring(0, Math.min(4, strSubstring.length()));
                 ChatMessage lastMessage2 = this.app.db.getLastMessage(str);
                 int unread2 = this.app.db.getUnread(str);
-                String str3 = lastMessage2 != null ? lastMessage2.text : "Encrypted chat";
+                String str3 = lastMessage2 != null ? lastMessage2.text : Lang.tr("Encrypted chat", "एन्क्रिप्टेड चैट");
                 String relative = lastMessage2 != null ? UiUtils.formatRelative(lastMessage2.timestamp) : "";
                 String strInitials = UiUtils.initials(str2);
                 int iAvatarColor = UiUtils.avatarColor(strSubstring);
-                String str4 = (peer == null || !peer.isOnline()) ? "E2EE" : "ONLINE";
+                String str4 = (peer != null && peer.isOnline()) ? "ONLINE" : "";
                 Runnable runnable = new Runnable() { // from class: com.jarvis.meshchat.ui.MainActivity.7
                     @Override // java.lang.Runnable
                     public final void run() {
@@ -481,17 +492,25 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
                     }
                 });
                 linearLayout.addView(viewMakeConversationCard2);
-                addSpacer(linearLayout, 8);
+                addListDivider(linearLayout, 78);
                 i = i2;
             }
         }
         if (i == 0) {
+            LinearLayout emptyWrap = new LinearLayout(this);
+            emptyWrap.setOrientation(1);
+            emptyWrap.setPadding(UiUtils.dp(this, 24.0f), UiUtils.dp(this, 28.0f), UiUtils.dp(this, 24.0f), UiUtils.dp(this, 16.0f));
             if (lockedChatCount > 0) {
-                strTr = Lang.tr("All other chats are hidden inside the Locked Chats folder.", "बाकी सभी चैट 🔒 लॉक की गई चैट्स फ़ोल्डर में छिपी हैं।");
+                strTr = Lang.tr("All other chats are inside Locked Chats.", "बाकी सभी चैट लॉक की गई चैट्स में हैं।");
             } else {
-                strTr = Lang.tr("No private chats yet.\nOpen the Peers tab and tap any nearby phone to start an encrypted DM.", "अभी कोई निजी चैट नहीं है।\nपीयर टैब खोलें और एन्क्रिप्टेड चैट शुरू करने के लिए पास के फोन पर टैप करें।");
+                strTr = Lang.tr("No private chats yet.\nTap + to message a peer or invite a friend from Contacts.", "अभी कोई निजी चैट नहीं है।\nपीयर से जुड़ने या कॉन्टैक्ट से इनवाइट भेजने के लिए + दबाएँ।");
             }
-            linearLayout.addView(makeEmptyState(strTr));
+            emptyWrap.addView(makeEmptyState(strTr));
+            addSpacer(emptyWrap, 14);
+            Button inviteQuick = styledButton(Lang.tr("Invite Friends to DoomChat", "दोस्तों को DoomChat पर बुलाएँ"), this.theme.accent, this.theme.accentText);
+            inviteQuick.setOnClickListener(view -> showInviteShareSheet());
+            emptyWrap.addView(inviteQuick);
+            linearLayout.addView(emptyWrap);
         }
     }
 
@@ -527,16 +546,18 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         LinearLayout linearLayout2 = new LinearLayout(this);
         linearLayout2.setOrientation(0);
         linearLayout2.setGravity(16);
+        linearLayout2.setPadding(UiUtils.dp(this, 16.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 16.0f), UiUtils.dp(this, 8.0f));
         TextView textView = new TextView(this);
-        textView.setText("OFFLINE GROUP CHANNELS");
-        textView.setTextSize(11.5f);
+        textView.setText(Lang.tr("CHANNELS", "चैनल"));
+        textView.setTextSize(11.0f);
         textView.setTypeface(null, 1);
+        textView.setLetterSpacing(0.08f);
         textView.setTextColor(this.theme.textSecondary);
         textView.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
         linearLayout2.addView(textView);
         TextView textView2 = new TextView(this);
-        textView2.setText("+ Create / Join");
-        textView2.setTextSize(12.5f);
+        textView2.setText(Lang.tr("+ New", "+ नया"));
+        textView2.setTextSize(12.0f);
         textView2.setTypeface(null, 1);
         textView2.setTextColor(this.theme.accentText);
         textView2.setPadding(UiUtils.dp(this, 12.0f), UiUtils.dp(this, 6.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 6.0f));
@@ -549,7 +570,6 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         });
         linearLayout2.addView(textView2);
         linearLayout.addView(linearLayout2);
-        addSpacer(linearLayout, 12);
         for (final Channel channel : this.app.db.getAllChannels()) {
             final String conversationId = channel.getConversationId();
             if (!this.app.prefs.isChatLocked(conversationId)) {
@@ -575,15 +595,15 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
                     }
                 });
                 linearLayout.addView(viewMakeConversationCard);
-                addSpacer(linearLayout, 8);
+                addListDivider(linearLayout, 78);
             }
         }
         addSpacer(linearLayout, 8);
         TextView textView3 = new TextView(this);
-        textView3.setText(Lang.tr("Tip: Long-press any channel to set an encryption passphrase (AES-256-GCM) or lock it with PIN.", "सुझाव: किसी भी चैनल को देर तक दबाकर एन्क्रिप्शन पासफ़्रेज़ (AES-256-GCM) या चैट लॉक लगाएं।"));
+        textView3.setText(Lang.tr("Tip: Long-press any channel to set an encryption passphrase or lock it with PIN.", "सुझाव: किसी भी चैनल को देर तक दबाकर पासफ़्रेज़ या चैट लॉक लगाएँ।"));
         textView3.setTextColor(this.theme.textSecondary);
         textView3.setTextSize(12.0f);
-        textView3.setPadding(UiUtils.dp(this, 6.0f), UiUtils.dp(this, 4.0f), UiUtils.dp(this, 6.0f), 0);
+        textView3.setPadding(UiUtils.dp(this, 16.0f), UiUtils.dp(this, 8.0f), UiUtils.dp(this, 16.0f), 0);
         linearLayout.addView(textView3);
     }
 
@@ -1014,87 +1034,261 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
     }
 
     private void buildSettingsTab(LinearLayout linearLayout) {
-        String str;
-        addSectionLabel(linearLayout, Lang.tr("APP LANGUAGE", "ऐप की भाषा"));
-        LinearLayout linearLayoutMakeCard = makeCard();
-        LinearLayout linearLayout2 = new LinearLayout(this);
-        linearLayout2.setOrientation(0);
-        boolean zIsHindi = Lang.isHindi();
-        String str2 = "English" + (!zIsHindi ? "  ✓" : "");
-        AppTheme appTheme = this.theme;
-        int i = !zIsHindi ? appTheme.accent : appTheme.surface;
-        AppTheme appTheme2 = this.theme;
-        Button buttonStyledButton = styledButton(str2, i, !zIsHindi ? appTheme2.accentText : appTheme2.textPrimary);
-        buttonStyledButton.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
-        buttonStyledButton.setOnClickListener(new View.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.13
-            @Override // android.view.View.OnClickListener
-            public final void onClick(View view) {
-                MainActivity.this.m180lambda$buildSettingsTab$26$comjarvismeshchatuiMainActivity(view);
-            }
-        });
-        linearLayout2.addView(buttonStyledButton);
-        linearLayout2.addView(new View(this), new LinearLayout.LayoutParams(UiUtils.dp(this, 10.0f), 1));
-        String str3 = "हिन्दी" + (zIsHindi ? "  ✓" : "");
-        AppTheme appTheme3 = this.theme;
-        int i2 = zIsHindi ? appTheme3.accent : appTheme3.surface;
-        AppTheme appTheme4 = this.theme;
-        Button buttonStyledButton2 = styledButton(str3, i2, zIsHindi ? appTheme4.accentText : appTheme4.textPrimary);
-        buttonStyledButton2.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
-        buttonStyledButton2.setOnClickListener(new View.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.24
-            @Override // android.view.View.OnClickListener
-            public final void onClick(View view) {
-                MainActivity.this.m181lambda$buildSettingsTab$27$comjarvismeshchatuiMainActivity(view);
-            }
-        });
-        linearLayout2.addView(buttonStyledButton2);
-        linearLayoutMakeCard.addView(linearLayout2);
-        linearLayout.addView(linearLayoutMakeCard);
+        // 1. Sleek WhatsApp-style Profile Header Card
+        String nick = this.app.prefs.getNickname();
+        String statusTag = this.app.prefs.getStatusTag();
+        String nodeId = this.app.prefs.getNodeId();
+        String fp = this.app.crypto.getMyFingerprint();
+
+        LinearLayout profileCard = new LinearLayout(this);
+        profileCard.setOrientation(0);
+        profileCard.setGravity(16);
+        profileCard.setPadding(UiUtils.dp(this, 14.0f), UiUtils.dp(this, 14.0f), UiUtils.dp(this, 14.0f), UiUtils.dp(this, 14.0f));
+        profileCard.setBackground(UiUtils.roundRect(this.theme.card, 16.0f, this));
+        TextView avatar = new TextView(this);
+        avatar.setText(UiUtils.initials(nick));
+        avatar.setTextColor(-1);
+        avatar.setTextSize(19.0f);
+        avatar.setTypeface(null, 1);
+        avatar.setGravity(17);
+        avatar.setBackground(UiUtils.circle(UiUtils.avatarColor(nodeId)));
+        LinearLayout.LayoutParams avLp = new LinearLayout.LayoutParams(UiUtils.dp(this, 56.0f), UiUtils.dp(this, 56.0f));
+        avLp.rightMargin = UiUtils.dp(this, 14.0f);
+        profileCard.addView(avatar, avLp);
+        LinearLayout pText = new LinearLayout(this);
+        pText.setOrientation(1);
+        pText.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
+        TextView pName = new TextView(this);
+        pName.setText(nick);
+        pName.setTextColor(this.theme.textPrimary);
+        pName.setTextSize(17.5f);
+        pName.setTypeface(null, 1);
+        TextView pSub = new TextView(this);
+        pSub.setText((statusTag == null || statusTag.isEmpty() ? "DoomChat Mesh User" : statusTag) + "\nID: " + nodeId + " • FP: " + fp);
+        pSub.setTextColor(this.theme.textSecondary);
+        pSub.setTextSize(12.0f);
+        pSub.setLineSpacing(0.0f, 1.25f);
+        pText.addView(pName);
+        pText.addView(pSub);
+        profileCard.addView(pText);
+        TextView pChev = new TextView(this);
+        pChev.setText("›");
+        pChev.setTextColor(this.theme.textSecondary);
+        pChev.setTextSize(22.0f);
+        profileCard.addView(pChev);
+        profileCard.setOnClickListener(v -> showAccountSettingsSheet());
+        linearLayout.addView(profileCard);
         addSpacer(linearLayout, 14);
-        addSectionLabel(linearLayout, Lang.tr("IDENTITY", "पहचान"));
-        LinearLayout linearLayoutMakeCard2 = makeCard();
-        TextView textView = new TextView(this);
-        textView.setText(Lang.tr("Nickname: ", "नाम: ") + this.app.prefs.getNickname() + "\n" + Lang.tr("Status: ", "स्टेटस: ") + this.app.prefs.getStatusTag() + "\n" + Lang.tr("Node ID: ", "नोड आईडी: ") + this.app.prefs.getNodeId() + "\n" + Lang.tr("Safety Fingerprint: ", "सुरक्षा फ़िंगरप्रिंट: ") + this.app.crypto.getMyFingerprint());
-        textView.setTextColor(this.theme.textPrimary);
-        textView.setTextSize(13.5f);
-        textView.setLineSpacing(0.0f, 1.35f);
-        linearLayoutMakeCard2.addView(textView);
-        addSpacer(linearLayoutMakeCard2, 10);
-        Button buttonStyledButton3 = styledButton(Lang.tr("Change Nickname", "नाम बदलें"), this.theme.accent, this.theme.accentText);
-        buttonStyledButton3.setOnClickListener(new View.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.25
-            @Override // android.view.View.OnClickListener
-            public final void onClick(View view) {
-                MainActivity.this.m182lambda$buildSettingsTab$28$comjarvismeshchatuiMainActivity(view);
-            }
-        });
-        linearLayoutMakeCard2.addView(buttonStyledButton3);
-        addSpacer(linearLayoutMakeCard2, 8);
-        Button buttonStyledButton4 = styledButton(Lang.tr("Set Offline Status Tag", "ऑफ़लाइन स्टेटस बदलें"), this.theme.surface, this.theme.textPrimary);
-        buttonStyledButton4.setOnClickListener(new View.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.26
-            @Override // android.view.View.OnClickListener
-            public final void onClick(View view) {
-                MainActivity.this.m183lambda$buildSettingsTab$29$comjarvismeshchatuiMainActivity(view);
-            }
-        });
-        linearLayoutMakeCard2.addView(buttonStyledButton4);
-        linearLayout.addView(linearLayoutMakeCard2);
-        addSpacer(linearLayout, 14);
-        addSectionLabel(linearLayout, Lang.tr("APPEARANCE (THEME)", "थीम"));
-        LinearLayout linearLayoutMakeCard3 = makeCard();
+
+        // 2. Compact Grouped Settings Card (7 clean rows)
+        LinearLayout group = new LinearLayout(this);
+        group.setOrientation(1);
+        group.setBackground(UiUtils.roundRect(this.theme.card, 16.0f, this));
+
+        String langLabel = Lang.isHindi() ? "हिन्दी" : "English";
+        String themeMode = this.app.prefs.getThemeId();
+        String themeLabel = AppTheme.MODE_LIGHT.equals(themeMode)
+                ? Lang.tr("Light", "लाइट")
+                : (AppTheme.MODE_DARK.equals(themeMode) ? Lang.tr("Dark", "डार्क") : Lang.tr("System Default", "सिस्टम डिफ़ॉल्ट"));
+        String privMode = this.app.prefs.getNetworkPrivacyMode();
+        int blockedCount = this.app.router.getBlockedPeers().size();
+        int reportCount = this.app.db.getSafetyReportCount();
+        String hybridMode = this.app.prefs.getHybridMode();
+        int activeInv = this.app.db.getActiveInviteTokens().size();
+        String torBrief = "OFFLINE".equals(hybridMode)
+                ? Lang.tr("Offline Only", "सिर्फ़ ऑफ़लाइन")
+                : (this.app.router.isTorActive() ? Lang.tr("Online (Tor Active)", "ऑनलाइन (Tor चालू)") : Lang.tr("Offline (Auto Standby)", "ऑफ़लाइन (ऑटो स्टैंडबाय)"));
+
+        group.addView(makeSettingsRow("👤", Color.parseColor("#0EA5E9"),
+                Lang.tr("Account & Identity", "अकाउंट और पहचान"),
+                nick + " • " + langLabel + " • ID " + nodeId,
+                this::showAccountSettingsSheet));
+        addListDivider(group, 66);
+
+        group.addView(makeSettingsRow("🎨", Color.parseColor("#8B5CF6"),
+                Lang.tr("Chats & Theme", "चैट्स और थीम"),
+                themeLabel + " • " + Math.round(this.app.prefs.getFontScale() * 100.0f) + "% • " + Lang.tr("Chat Lock", "चैट लॉक"),
+                this::showChatsThemeSettingsSheet));
+        addListDivider(group, 66);
+
+        group.addView(makeSettingsRow("🔒", Color.parseColor("#10B981"),
+                Lang.tr("Privacy & Security", "प्राइवेसी और सुरक्षा"),
+                privMode + " • " + blockedCount + Lang.tr(" Blocked", " ब्लॉक") + " • " + reportCount + Lang.tr(" Reports", " रिपोर्ट्स"),
+                this::showPrivacySettingsSheet));
+        addListDivider(group, 66);
+
+        group.addView(makeSettingsRow("🌐", Color.parseColor("#22C55E"),
+                Lang.tr("Online P2P (Tor)", "ऑनलाइन P2P (Tor)"),
+                torBrief + " • " + activeInv + Lang.tr(" Invites", " इनवाइट"),
+                this::showOnlineP2pSettingsSheet));
+        addListDivider(group, 66);
+
+        group.addView(makeSettingsRow("📡", Color.parseColor("#F59E0B"),
+                Lang.tr("Mesh & Notifications", "मेश और नोटिफ़िकेशन"),
+                (this.app.prefs.isBleEnabled() ? "BLE" : "BLE off") + " • " + (this.app.prefs.isLanEnabled() ? "LAN" : "LAN off") + " • TTL " + this.app.prefs.getDefaultTtl(),
+                this::showMeshSettingsSheet));
+        addListDivider(group, 66);
+
+        group.addView(makeSettingsRow("➕", Color.parseColor("#14B8A6"),
+                Lang.tr("Invite Friends & Share", "दोस्तों को बुलाएँ और शेयर करें"),
+                Lang.tr("Contacts picker, WhatsApp, SMS & Tor link", "कॉन्टैक्ट पिकर, WhatsApp, SMS और Tor लिंक"),
+                this::showInviteShareSheet));
+        addListDivider(group, 66);
+
+        group.addView(makeSettingsRow("ℹ", Color.parseColor("#EF4444"),
+                Lang.tr("Help, Legal & Reset", "मदद, नियम और रीसेट"),
+                Lang.tr("Privacy Policy, Terms & Panic Wipe", "प्राइवेसी पॉलिसी, नियम और पैनिक वाइप"),
+                this::showLegalAndResetSheet));
+
+        linearLayout.addView(group);
+        addSpacer(linearLayout, 18);
+
+        TextView ver = new TextView(this);
+        ver.setText("DoomChat v2.17.0  •  Zero Central Servers");
+        ver.setTextColor(this.theme.textSecondary);
+        ver.setTextSize(11.5f);
+        ver.setGravity(17);
+        linearLayout.addView(ver);
+    }
+
+    private View makeSettingsRow(String icon, int badgeColor, String title, String subtitle, Runnable onClick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(0);
+        row.setGravity(16);
+        row.setPadding(UiUtils.dp(this, 14.0f), UiUtils.dp(this, 13.0f), UiUtils.dp(this, 14.0f), UiUtils.dp(this, 13.0f));
+        TextView ic = new TextView(this);
+        ic.setText(icon);
+        ic.setTextColor(-1);
+        ic.setTextSize(16.0f);
+        ic.setGravity(17);
+        ic.setBackground(UiUtils.circle(adjustAlpha(badgeColor, 0.22f)));
+        ic.setTextColor(badgeColor);
+        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(UiUtils.dp(this, 38.0f), UiUtils.dp(this, 38.0f));
+        icLp.rightMargin = UiUtils.dp(this, 14.0f);
+        row.addView(ic, icLp);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(1);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
+        TextView tvT = new TextView(this);
+        tvT.setText(title);
+        tvT.setTextColor(this.theme.textPrimary);
+        tvT.setTextSize(15.0f);
+        tvT.setTypeface(null, 1);
+        TextView tvS = new TextView(this);
+        tvS.setText(subtitle);
+        tvS.setTextColor(this.theme.textSecondary);
+        tvS.setTextSize(12.0f);
+        tvS.setSingleLine(true);
+        tvS.setEllipsize(TextUtils.TruncateAt.END);
+        col.addView(tvT);
+        col.addView(tvS);
+        row.addView(col);
+        TextView chev = new TextView(this);
+        chev.setText("›");
+        chev.setTextColor(this.theme.textSecondary);
+        chev.setTextSize(20.0f);
+        chev.setPadding(UiUtils.dp(this, 8.0f), 0, 0, 0);
+        row.addView(chev);
+        row.setOnClickListener(v -> onClick.run());
+        return row;
+    }
+
+    private android.app.Dialog showSettingsSheet(String title, LinearLayout body) {
+        final android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.requestWindowFeature(1);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(1);
+        wrap.setPadding(UiUtils.dp(this, 18.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 18.0f), UiUtils.dp(this, 20.0f));
+        android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
+        gd.setColor(this.theme.surface);
+        float r = UiUtils.dp(this, 22.0f);
+        gd.setCornerRadii(new float[]{r, r, r, r, 0.0f, 0.0f, 0.0f, 0.0f});
+        wrap.setBackground(gd);
+        View handle = new View(this);
+        handle.setBackground(UiUtils.roundRect(this.theme.divider, 4.0f, this));
+        LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(UiUtils.dp(this, 42.0f), UiUtils.dp(this, 4.0f));
+        hLp.gravity = 1;
+        hLp.bottomMargin = UiUtils.dp(this, 14.0f);
+        wrap.addView(handle, hLp);
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(title);
+        tvTitle.setTextColor(this.theme.textPrimary);
+        tvTitle.setTextSize(18.0f);
+        tvTitle.setTypeface(null, 1);
+        tvTitle.setPadding(0, 0, 0, UiUtils.dp(this, 12.0f));
+        wrap.addView(tvTitle);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(body);
+        wrap.addView(sv, new LinearLayout.LayoutParams(-1, -2, 1.0f));
+        addSpacer(wrap, 10);
+        Button closeBtn = styledButton(Lang.tr("Done", "हो गया"), this.theme.card, this.theme.textPrimary);
+        closeBtn.setOnClickListener(v -> dialog.dismiss());
+        wrap.addView(closeBtn);
+        dialog.setContentView(wrap);
+        Window w = dialog.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+            w.setGravity(80);
+            w.setLayout(-1, -2);
+        }
+        dialog.show();
+        return dialog;
+    }
+
+    private void showAccountSettingsSheet() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(1);
+        TextView info = new TextView(this);
+        info.setText(Lang.tr("Nickname: ", "नाम: ") + this.app.prefs.getNickname()
+                + "\n" + Lang.tr("Status: ", "स्टेटस: ") + this.app.prefs.getStatusTag()
+                + "\n" + Lang.tr("Node ID: ", "नोड आईडी: ") + this.app.prefs.getNodeId()
+                + "\n" + Lang.tr("Safety Fingerprint: ", "सुरक्षा फ़िंगरप्रिंट: ") + this.app.crypto.getMyFingerprint()
+                + "\n" + Lang.tr("Packets Relayed: ", "रिले किए गए पैकेट: ") + this.app.router.getTotalRelayedCount());
+        info.setTextColor(this.theme.textPrimary);
+        info.setTextSize(13.5f);
+        info.setLineSpacing(0.0f, 1.35f);
+        info.setPadding(UiUtils.dp(this, 14.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 14.0f), UiUtils.dp(this, 12.0f));
+        info.setBackground(UiUtils.roundRect(this.theme.card, 14.0f, this));
+        body.addView(info);
+        addSpacer(body, 12);
+        final android.app.Dialog[] ref = new android.app.Dialog[1];
+        Button nickBtn = styledButton(Lang.tr("Change Display Name", "नाम बदलें"), this.theme.accent, this.theme.accentText);
+        nickBtn.setOnClickListener(v -> { ref[0].dismiss(); showNicknameDialog(); });
+        body.addView(nickBtn);
+        addSpacer(body, 8);
+        Button stBtn = styledButton(Lang.tr("Set Offline Status Tag", "ऑफ़लाइन स्टेटस बदलें"), this.theme.card, this.theme.textPrimary);
+        stBtn.setOnClickListener(v -> { ref[0].dismiss(); showStatusTagDialog(); });
+        body.addView(stBtn);
+        addSpacer(body, 12);
+        LinearLayout langRow = new LinearLayout(this);
+        langRow.setOrientation(0);
+        boolean hi = Lang.isHindi();
+        Button enBtn = styledButton("English" + (!hi ? "  ✓" : ""), !hi ? this.theme.accent : this.theme.card, !hi ? this.theme.accentText : this.theme.textPrimary);
+        enBtn.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
+        enBtn.setOnClickListener(v -> { ref[0].dismiss(); m180lambda$buildSettingsTab$26$comjarvismeshchatuiMainActivity(v); });
+        langRow.addView(enBtn);
+        langRow.addView(new View(this), new LinearLayout.LayoutParams(UiUtils.dp(this, 10.0f), 1));
+        Button hiBtn = styledButton("हिन्दी" + (hi ? "  ✓" : ""), hi ? this.theme.accent : this.theme.card, hi ? this.theme.accentText : this.theme.textPrimary);
+        hiBtn.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
+        hiBtn.setOnClickListener(v -> { ref[0].dismiss(); m181lambda$buildSettingsTab$27$comjarvismeshchatuiMainActivity(v); });
+        langRow.addView(hiBtn);
+        body.addView(langRow);
+        ref[0] = showSettingsSheet(Lang.tr("Account & Identity", "अकाउंट और पहचान"), body);
+    }
+
+    private void showChatsThemeSettingsSheet() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(1);
+        final android.app.Dialog[] ref = new android.app.Dialog[1];
         String currentMode = this.app.prefs.getThemeId();
         String[][] themeOptions = {
-                {AppTheme.MODE_SYSTEM, Lang.tr("System Default", "फ़ोन डिफ़ॉल्ट (System)"), Lang.tr("Auto switches with phone Dark / Light mode", "फ़ोन के डार्क/लाइट मोड के साथ अपने-आप बदलती है")},
+                {AppTheme.MODE_SYSTEM, Lang.tr("System Default", "फ़ोन डिफ़ॉल्ट (System)"), Lang.tr("Follows phone Dark / Light mode", "फ़ोन मोड के साथ अपने-आप बदलती है")},
                 {AppTheme.MODE_DARK, Lang.tr("Dark", "डार्क"), Lang.tr("Always use dark theme", "हमेशा डार्क थीम रखें")},
                 {AppTheme.MODE_LIGHT, Lang.tr("Light", "लाइट"), Lang.tr("Always use light theme", "हमेशा लाइट थीम रखें")}
         };
-        int[] themeDots = {
-                AppTheme.isSystemDark(this) ? AppTheme.DARK.accent : AppTheme.LIGHT.accent,
-                AppTheme.DARK.accent,
-                AppTheme.LIGHT.accent
-        };
+        LinearLayout tCard = makeCard();
         for (int ti = 0; ti < themeOptions.length; ti++) {
             final String modeId = themeOptions[ti][0];
-            String modeTitle = themeOptions[ti][1];
-            String modeDesc = themeOptions[ti][2];
             boolean selected = modeId.equals(currentMode);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(0);
@@ -1103,279 +1297,387 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
             if (selected) {
                 row.setBackground(UiUtils.roundRect(adjustAlpha(this.theme.accent, 0.16f), 10.0f, this));
             }
-            View dot = new View(this);
-            dot.setBackground(UiUtils.circle(themeDots[ti]));
-            LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(UiUtils.dp(this, 20.0f), UiUtils.dp(this, 20.0f));
-            dotLp.rightMargin = UiUtils.dp(this, 12.0f);
-            row.addView(dot, dotLp);
-            LinearLayout textCol = new LinearLayout(this);
-            textCol.setOrientation(1);
-            TextView tvTitle = new TextView(this);
-            tvTitle.setText(modeTitle + (selected ? "  ✓" : ""));
-            tvTitle.setTextColor(this.theme.textPrimary);
-            tvTitle.setTextSize(14.0f);
-            tvTitle.setTypeface(null, selected ? 1 : 0);
-            TextView tvDesc = new TextView(this);
-            tvDesc.setText(modeDesc);
-            tvDesc.setTextColor(this.theme.textSecondary);
-            tvDesc.setTextSize(11.5f);
-            textCol.addView(tvTitle);
-            textCol.addView(tvDesc);
-            row.addView(textCol);
-            row.setOnClickListener(view2 -> applyThemeMode(modeId));
-            linearLayoutMakeCard3.addView(row);
+            LinearLayout tc = new LinearLayout(this);
+            tc.setOrientation(1);
+            TextView tvT = new TextView(this);
+            tvT.setText(themeOptions[ti][1] + (selected ? "  ✓" : ""));
+            tvT.setTextColor(this.theme.textPrimary);
+            tvT.setTextSize(14.5f);
+            tvT.setTypeface(null, selected ? 1 : 0);
+            TextView tvD = new TextView(this);
+            tvD.setText(themeOptions[ti][2]);
+            tvD.setTextColor(this.theme.textSecondary);
+            tvD.setTextSize(11.5f);
+            tc.addView(tvT);
+            tc.addView(tvD);
+            row.addView(tc);
+            row.setOnClickListener(v -> { ref[0].dismiss(); applyThemeMode(modeId); });
+            tCard.addView(row);
         }
-        linearLayout.addView(linearLayoutMakeCard3);
-        addSpacer(linearLayout, 14);
-        addSectionLabel(linearLayout, Lang.tr("PRIVACY & MESH ENGINE", "प्राइवेसी और मेश इंजन"));
-        LinearLayout linearLayoutMakeCard4 = makeCard();
-        addToggleRow(linearLayoutMakeCard4, Lang.tr("Mesh Service Active", "मेश सर्विस सक्रिय"), Lang.tr("Keep background BLE + LAN relay running", "बैकग्राउंड में BLE और LAN रिले चालू रखें"), this.app.prefs.isMeshRunning(), new BoolCb() { // from class: com.jarvis.meshchat.ui.MainActivity.28
-            @Override // com.jarvis.meshchat.ui.MainActivity.BoolCb
-            public final void onChange(boolean z) {
-                MainActivity.this.m185lambda$buildSettingsTab$31$comjarvismeshchatuiMainActivity(z);
-            }
-        });
-        addToggleRow(linearLayoutMakeCard4, Lang.tr("Multi-Hop Relay (A → B → C)", "मल्टी-हॉप रिले (A → B → C)"), Lang.tr("Forward encrypted packets for nearby phones", "पास के फोन के एन्क्रिप्टेड पैकेट आगे भेजें"), this.app.prefs.isRelayEnabled(), new BoolCb() { // from class: com.jarvis.meshchat.ui.MainActivity.29
-            @Override // com.jarvis.meshchat.ui.MainActivity.BoolCb
-            public final void onChange(boolean z) {
-                MainActivity.this.m186lambda$buildSettingsTab$32$comjarvismeshchatuiMainActivity(z);
-            }
-        });
-        addToggleRow(linearLayoutMakeCard4, Lang.tr("Read Receipts", "रीड रिसीप्ट"), Lang.tr("Show blue ✓✓ when you read private DMs", "मैसेज पढ़ने पर नीला ✓✓ दिखाएं"), this.app.prefs.isReadReceiptsEnabled(), new BoolCb() { // from class: com.jarvis.meshchat.ui.MainActivity.30
-            @Override // com.jarvis.meshchat.ui.MainActivity.BoolCb
-            public final void onChange(boolean z) {
-                MainActivity.this.m187lambda$buildSettingsTab$33$comjarvismeshchatuiMainActivity(z);
-            }
-        });
-        addToggleRow(linearLayoutMakeCard4, Lang.tr("Bluetooth LE Transport", "ब्लूटूथ LE कनेक्शन"), Lang.tr("Direct phone-to-phone without Wi-Fi/SIM", "बिना वाई-फाई/सिम के सीधा फोन-टू-फोन"), this.app.prefs.isBleEnabled(), new BoolCb() { // from class: com.jarvis.meshchat.ui.MainActivity.31
-            @Override // com.jarvis.meshchat.ui.MainActivity.BoolCb
-            public final void onChange(boolean z) {
-                MainActivity.this.m188lambda$buildSettingsTab$34$comjarvismeshchatuiMainActivity(z);
-            }
-        });
-        addToggleRow(linearLayoutMakeCard4, Lang.tr("Hotspot / Wi-Fi LAN Bridge", "हॉटस्पॉट / वाई-फाई ब्रिज"), Lang.tr("Fast local chat, photos & live calls on same hotspot", "एक ही हॉटस्पॉट पर तेज़ चैट, फोटो और लाइव कॉल"), this.app.prefs.isLanEnabled(), new BoolCb() { // from class: com.jarvis.meshchat.ui.MainActivity.32
-            @Override // com.jarvis.meshchat.ui.MainActivity.BoolCb
-            public final void onChange(boolean z) {
-                MainActivity.this.m189lambda$buildSettingsTab$35$comjarvismeshchatuiMainActivity(z);
-            }
-        });
-        addToggleRow(linearLayoutMakeCard4, Lang.tr("Message Notifications", "मैसेज नोटिफिकेशन"), Lang.tr("Alert for incoming offline DMs & channels", "ऑफ़लाइन मैसेज और चैनल अलर्ट दिखाएं"), this.app.prefs.isNotificationsEnabled(), new BoolCb() { // from class: com.jarvis.meshchat.ui.MainActivity.14
-            @Override // com.jarvis.meshchat.ui.MainActivity.BoolCb
-            public final void onChange(boolean z) {
-                MainActivity.this.m190lambda$buildSettingsTab$36$comjarvismeshchatuiMainActivity(z);
-            }
-        });
-        addToggleRow(linearLayoutMakeCard4, Lang.tr("Battery-Saver Scan Mode", "बैटरी सेवर स्कैन मोड"), Lang.tr("Slower BLE scan intervals for long trips", "लंबे समय तक बैटरी बचाने के लिए धीमा स्कैन"), this.app.prefs.isBatterySaver(), new BoolCb() { // from class: com.jarvis.meshchat.ui.MainActivity.15
-            @Override // com.jarvis.meshchat.ui.MainActivity.BoolCb
-            public final void onChange(boolean z) {
-                MainActivity.this.m191lambda$buildSettingsTab$37$comjarvismeshchatuiMainActivity(z);
-            }
-        });
-        addSpacer(linearLayoutMakeCard4, 8);
-        Button buttonStyledButton5 = styledButton(Lang.tr("Notification Sound Tone", "नोटिफिकेशन टोन बदलें"), this.theme.surface, this.theme.textPrimary);
-        buttonStyledButton5.setOnClickListener(new View.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.16
-            @Override // android.view.View.OnClickListener
-            public final void onClick(View view2) {
-                MainActivity.this.m192lambda$buildSettingsTab$38$comjarvismeshchatuiMainActivity(view2);
-            }
-        });
-        linearLayoutMakeCard4.addView(buttonStyledButton5);
-        addSpacer(linearLayoutMakeCard4, 8);
-        Button buttonStyledButton6 = styledButton(Lang.tr("Max Relay Hops (TTL): ", "अधिकतम रिले हॉप्स (TTL): ") + this.app.prefs.getDefaultTtl(), this.theme.surface, this.theme.textPrimary);
-        buttonStyledButton6.setOnClickListener(new View.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.17
-            @Override // android.view.View.OnClickListener
-            public final void onClick(View view2) {
-                MainActivity.this.m193lambda$buildSettingsTab$39$comjarvismeshchatuiMainActivity(view2);
-            }
-        });
-        linearLayoutMakeCard4.addView(buttonStyledButton6);
-        addSpacer(linearLayoutMakeCard4, 8);
-        Button buttonStyledButton7 = styledButton("Chat Font Size: " + Math.round(this.app.prefs.getFontScale() * 100.0f) + "%", this.theme.surface, this.theme.textPrimary);
-        buttonStyledButton7.setOnClickListener(new View.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.18
-            @Override // android.view.View.OnClickListener
-            public final void onClick(View view2) {
-                MainActivity.this.m194lambda$buildSettingsTab$40$comjarvismeshchatuiMainActivity(view2);
-            }
-        });
-        linearLayoutMakeCard4.addView(buttonStyledButton7);
-        linearLayout.addView(linearLayoutMakeCard4);
-        addSpacer(linearLayout, 14);
-        addSectionLabel(linearLayout, "CHAT LOCK (INDIVIDUAL CHATS)");
-        LinearLayout linearLayoutMakeCard5 = makeCard();
-        addToggleRow(linearLayoutMakeCard5, "Use Fingerprint / Device Lock", "Unlock locked chats with biometric when available", this.app.prefs.isUseBiometricForChatLock(), new BoolCb() { // from class: com.jarvis.meshchat.ui.MainActivity.19
-            @Override // com.jarvis.meshchat.ui.MainActivity.BoolCb
-            public final void onChange(boolean z) {
-                MainActivity.this.m195lambda$buildSettingsTab$41$comjarvismeshchatuiMainActivity(z);
-            }
-        });
-        addSpacer(linearLayoutMakeCard5, 6);
-        Button buttonStyledButton8 = styledButton(this.app.prefs.hasChatLockPin() ? "Change Chat Lock PIN" : "Set Chat Lock PIN", this.theme.surface, this.theme.textPrimary);
-        buttonStyledButton8.setOnClickListener(new View.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.20
-            @Override // android.view.View.OnClickListener
-            public final void onClick(View view2) {
-                MainActivity.this.m199lambda$buildSettingsTab$45$comjarvismeshchatuiMainActivity(view2);
-            }
-        });
-        linearLayoutMakeCard5.addView(buttonStyledButton8);
-        linearLayout.addView(linearLayoutMakeCard5);
-        addSpacer(linearLayout, 14);
-        addSectionLabel(linearLayout, "NETWORK PRIVACY SHIELD (NEARBY PEERS)");
-        LinearLayout linearLayoutMakeCard6 = makeCard();
-        String networkPrivacyMode = this.app.prefs.getNetworkPrivacyMode();
-        TextView textView3 = new TextView(this);
-        if ("LOCKED".equals(networkPrivacyMode)) {
-            str = "🔒 LOCKED (Join Passcode Required)";
-        } else {
-            str = "REQUEST".equals(networkPrivacyMode) ? "✋ REQUEST (Approval Needed)" : "🌍 OPEN (Anyone Nearby Can DM)";
-        }
-        textView3.setText("Current Mode: " + str + "\n🆘 SOS alerts ALWAYS bypass locks & relay up to 10 hops (target: 15+ nearest peers!).");
-        textView3.setTextColor(this.theme.textSecondary);
-        textView3.setTextSize(12.0f);
-        textView3.setLineSpacing(0.0f, 1.3f);
-        linearLayoutMakeCard6.addView(textView3);
-        addSpacer(linearLayoutMakeCard6, 10);
-        Button buttonStyledButton9 = styledButton("Change Network Privacy Mode", this.theme.accent, this.theme.accentText);
-        buttonStyledButton9.setOnClickListener(new View.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.21
-            @Override // android.view.View.OnClickListener
-            public final void onClick(View view2) {
-                MainActivity.this.m200lambda$buildSettingsTab$46$comjarvismeshchatuiMainActivity(view2);
-            }
-        });
-        linearLayoutMakeCard6.addView(buttonStyledButton9);
-        addSpacer(linearLayoutMakeCard6, 8);
-        Button buttonStyledButton10 = styledButton(this.app.prefs.hasNetworkPasscode() ? "Change Network Join Passcode" : "Set Network Join Passcode", this.theme.surface, this.theme.textPrimary);
-        buttonStyledButton10.setOnClickListener(new View.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.22
-            @Override // android.view.View.OnClickListener
-            public final void onClick(View view2) {
-                MainActivity.this.m201lambda$buildSettingsTab$47$comjarvismeshchatuiMainActivity(view2);
-            }
-        });
-        linearLayoutMakeCard6.addView(buttonStyledButton10);
-        linearLayout.addView(linearLayoutMakeCard6);
-        addSpacer(linearLayout, 14);
-        addSectionLabel(linearLayout, Lang.tr("BLOCKED PEERS", "ब्लॉक किए गए पीयर्स"));
-        LinearLayout blockedCard = makeCard();
+        body.addView(tCard);
+        addSpacer(body, 10);
+        LinearLayout cCard = makeCard();
+        addToggleRow(cCard, Lang.tr("Read Receipts", "रीड रिसीप्ट"), Lang.tr("Show blue ✓✓ when reading DMs", "मैसेज पढ़ने पर नीला ✓✓ दिखाएं"), this.app.prefs.isReadReceiptsEnabled(), z -> m187lambda$buildSettingsTab$33$comjarvismeshchatuiMainActivity(z));
+        addToggleRow(cCard, Lang.tr("Biometric Chat Lock", "बायोमेट्रिक चैट लॉक"), Lang.tr("Unlock locked chats with fingerprint", "फ़िंगरप्रिंट से लॉक चैट खोलें"), this.app.prefs.isUseBiometricForChatLock(), z -> m195lambda$buildSettingsTab$41$comjarvismeshchatuiMainActivity(z));
+        body.addView(cCard);
+        addSpacer(body, 10);
+        Button fontBtn = styledButton(Lang.tr("Chat Font Size: ", "फ़ॉन्ट साइज़: ") + Math.round(this.app.prefs.getFontScale() * 100.0f) + "%", this.theme.card, this.theme.textPrimary);
+        fontBtn.setOnClickListener(v -> { ref[0].dismiss(); m194lambda$buildSettingsTab$40$comjarvismeshchatuiMainActivity(v); });
+        body.addView(fontBtn);
+        addSpacer(body, 8);
+        Button pinBtn = styledButton(this.app.prefs.hasChatLockPin() ? Lang.tr("Change Chat Lock PIN", "चैट लॉक PIN बदलें") : Lang.tr("Set Chat Lock PIN", "चैट लॉक PIN सेट करें"), this.theme.card, this.theme.textPrimary);
+        pinBtn.setOnClickListener(v -> { ref[0].dismiss(); m199lambda$buildSettingsTab$45$comjarvismeshchatuiMainActivity(v); });
+        body.addView(pinBtn);
+        ref[0] = showSettingsSheet(Lang.tr("Chats & Theme", "चैट्स और थीम"), body);
+    }
+
+    private void showPrivacySettingsSheet() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(1);
+        final android.app.Dialog[] ref = new android.app.Dialog[1];
+        String pm = this.app.prefs.getNetworkPrivacyMode();
+        String pmLabel = "LOCKED".equals(pm) ? "🔒 LOCKED (Passcode)" : ("REQUEST".equals(pm) ? "✋ REQUEST (Approval Needed)" : "🌍 OPEN (Anyone Nearby)");
+        TextView pInfo = new TextView(this);
+        pInfo.setText(Lang.tr("Network Shield: ", "नेटवर्क शील्ड: ") + pmLabel
+                + "\n" + Lang.tr("SOS alerts always bypass locks to reach nearby peers.", "SOS अलर्ट हमेशा प्राइवेसी लॉक पार करके पहुँचते हैं।"));
+        pInfo.setTextColor(this.theme.textSecondary);
+        pInfo.setTextSize(12.5f);
+        pInfo.setLineSpacing(0.0f, 1.3f);
+        pInfo.setPadding(UiUtils.dp(this, 14.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 14.0f), UiUtils.dp(this, 12.0f));
+        pInfo.setBackground(UiUtils.roundRect(this.theme.card, 14.0f, this));
+        body.addView(pInfo);
+        addSpacer(body, 10);
+        Button modeBtn = styledButton(Lang.tr("Change Network Privacy Mode", "नेटवर्क प्राइवेसी मोड बदलें"), this.theme.accent, this.theme.accentText);
+        modeBtn.setOnClickListener(v -> { ref[0].dismiss(); m200lambda$buildSettingsTab$46$comjarvismeshchatuiMainActivity(v); });
+        body.addView(modeBtn);
+        addSpacer(body, 8);
+        Button passBtn = styledButton(this.app.prefs.hasNetworkPasscode() ? Lang.tr("Change Join Passcode", "जॉइन पासकोड बदलें") : Lang.tr("Set Join Passcode", "जॉइन पासकोड सेट करें"), this.theme.card, this.theme.textPrimary);
+        passBtn.setOnClickListener(v -> { ref[0].dismiss(); m201lambda$buildSettingsTab$47$comjarvismeshchatuiMainActivity(v); });
+        body.addView(passBtn);
+        addSpacer(body, 8);
         final List<Peer> blockedPeers = this.app.router.getBlockedPeers();
-        TextView blockedInfo = new TextView(this);
-        if (blockedPeers.isEmpty()) {
-            blockedInfo.setText(Lang.tr(
-                    "No blocked peers. Peers you block stay listed here even after deleting their chat.",
-                    "कोई पीयर ब्लॉक नहीं है। चैट डिलीट करने के बाद भी ब्लॉक किए गए पीयर्स यहाँ दिखते रहेंगे।"));
-        } else {
-            blockedInfo.setText(Lang.tr(
-                    blockedPeers.size() + " blocked peer(s). They can't message or call you (SOS still passes through).",
-                    blockedPeers.size() + " पीयर ब्लॉक हैं। ये आपको मैसेज या कॉल नहीं कर सकते (SOS फिर भी आएगा)।"));
-        }
-        blockedInfo.setTextColor(this.theme.textSecondary);
-        blockedInfo.setTextSize(12.0f);
-        blockedInfo.setLineSpacing(0.0f, 1.3f);
-        blockedCard.addView(blockedInfo);
-        addSpacer(blockedCard, 10);
-        Button manageBlockedBtn = styledButton(
-                Lang.tr("Manage Blocked Peers (" + blockedPeers.size() + ")", "ब्लॉक किए गए पीयर्स देखें (" + blockedPeers.size() + ")"),
-                this.theme.surface,
-                blockedPeers.isEmpty() ? this.theme.textSecondary : this.theme.textPrimary);
-        manageBlockedBtn.setOnClickListener(view2 -> showBlockedPeersDialog(blockedPeers));
-        blockedCard.addView(manageBlockedBtn);
-        linearLayout.addView(blockedCard);
-        addSpacer(linearLayout, 14);
-        addSectionLabel(linearLayout, Lang.tr("HYBRID / ONLINE P2P (TOR)", "हाइब्रिड / ऑनलाइन P2P (Tor)"));
-        LinearLayout hybridCard = makeCard();
+        Button blockBtn = styledButton(Lang.tr("Blocked Peers (" + blockedPeers.size() + ")", "ब्लॉक किए गए पीयर्स (" + blockedPeers.size() + ")"), this.theme.card, this.theme.textPrimary);
+        blockBtn.setOnClickListener(v -> { ref[0].dismiss(); showBlockedPeersDialog(blockedPeers); });
+        body.addView(blockBtn);
+        addSpacer(body, 8);
+        int reportCount = this.app.db.getSafetyReportCount();
+        Button repBtn = styledButton(Lang.tr("Local Safety Reports (" + reportCount + ")", "लोकल सेफ़्टी रिपोर्ट्स (" + reportCount + ")"), this.theme.card, this.theme.textPrimary);
+        repBtn.setOnClickListener(v -> { ref[0].dismiss(); SafetyHelper.showLocalReportsDialog(this, () -> renderTab(3)); });
+        body.addView(repBtn);
+        ref[0] = showSettingsSheet(Lang.tr("Privacy & Security", "प्राइवेसी और सुरक्षा"), body);
+    }
+
+    private void showOnlineP2pSettingsSheet() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(1);
+        final android.app.Dialog[] ref = new android.app.Dialog[1];
         String hybridMode = this.app.prefs.getHybridMode();
         String myOnion = this.app.prefs.getMyOnionAddress();
         int onionPeerCount = this.app.router.getOnlineOnionPeerCount();
-        String torStatusLine;
-        if ("OFFLINE".equals(hybridMode)) {
-            torStatusLine = Lang.tr("⚪ Mode: OFFLINE ONLY (BLE/LAN mesh)", "⚪ मोड: सिर्फ़ ऑफ़लाइन (BLE/LAN मेश)");
-        } else if (this.app.router.isTorActive()) {
-            torStatusLine = Lang.tr("🟢 Tor P2P Active (SOCKS " + this.app.prefs.getTorSocksPort() + ")", "🟢 Tor P2P चालू है (SOCKS " + this.app.prefs.getTorSocksPort() + ")");
-        } else if (this.app.router.isTorInternetAvailable()) {
-            torStatusLine = Lang.tr("🟡 Internet OK — Tor not running in Termux", "🟡 इंटरनेट चालू — Termux में Tor बंद है");
-        } else {
-            torStatusLine = Lang.tr("⚪ Offline — Auto fallback to BLE/LAN mesh", "⚪ ऑफ़लाइन — अपने-आप BLE/LAN मेश चालू");
-        }
-        TextView hybridInfo = new TextView(this);
-        hybridInfo.setText(torStatusLine
-                + "\n" + Lang.tr("Mode: ", "मोड: ") + hybridMode
-                + " • " + Lang.tr("Online peers: ", "ऑनलाइन पीयर्स: ") + onionPeerCount
-                + "\n" + Lang.tr("My .onion: ", "मेरा .onion: ") + (myOnion.isEmpty() ? Lang.tr("Not set yet", "अभी सेट नहीं") : myOnion)
-                + "\n" + Lang.tr("Zero central server. Data stays only on your phone.", "कोई सेंट्रल सर्वर नहीं। पूरा डेटा सिर्फ़ फ़ोन में रहता है।"));
-        hybridInfo.setTextColor(this.theme.textSecondary);
-        hybridInfo.setTextSize(12.0f);
-        hybridInfo.setLineSpacing(0.0f, 1.3f);
-        hybridCard.addView(hybridInfo);
-        addSpacer(hybridCard, 10);
-        Button hybridModeBtn = styledButton(Lang.tr("Switch Mode: " + hybridMode, "मोड बदलें: " + hybridMode), this.theme.accent, this.theme.accentText);
-        hybridModeBtn.setOnClickListener(view2 -> showHybridModeDialog());
-        hybridCard.addView(hybridModeBtn);
-        addSpacer(hybridCard, 8);
-        Button setOnionBtn = styledButton(myOnion.isEmpty() ? Lang.tr("Set My .onion Address", "अपना .onion पता सेट करें") : Lang.tr("Update My .onion Address", "अपना .onion पता बदलें"), this.theme.surface, this.theme.textPrimary);
-        setOnionBtn.setOnClickListener(view2 -> showSetMyOnionDialog());
-        hybridCard.addView(setOnionBtn);
-        addSpacer(hybridCard, 8);
-        Button copyInviteBtn = styledButton(Lang.tr("Create Invite Link (One-Time / Expiring)", "इनवाइट लिंक बनाएँ (वन-टाइम / एक्सपायरिंग)"), this.theme.surface, this.theme.textPrimary);
-        copyInviteBtn.setOnClickListener(view2 -> showCreateInviteDialog());
-        hybridCard.addView(copyInviteBtn);
-        addSpacer(hybridCard, 8);
-        int activeInvCount = this.app.db.getActiveInviteTokens().size();
-        Button manageInvBtn = styledButton(Lang.tr("Manage Active Invites (" + activeInvCount + ")", "सक्रिय इनवाइट प्रबंधित करें (" + activeInvCount + ")"), this.theme.surface, this.theme.textPrimary);
-        manageInvBtn.setOnClickListener(view2 -> showManageInvitesDialog());
-        hybridCard.addView(manageInvBtn);
-        addSpacer(hybridCard, 8);
-        Button addPeerBtn = styledButton(Lang.tr("Add Online Peer (.onion Invite)", "ऑनलाइन पीयर जोड़ें (.onion इनवाइट)"), this.theme.surface, this.theme.textPrimary);
-        addPeerBtn.setOnClickListener(view2 -> showAddOnlinePeerDialog());
-        hybridCard.addView(addPeerBtn);
-        addSpacer(hybridCard, 8);
-        Button pingTorBtn = styledButton(Lang.tr("Check Tor & Ping Online Peers", "Tor जाँचें और ऑनलाइन पीयर्स को पिंग करें"), this.theme.surface, this.theme.textPrimary);
-        pingTorBtn.setOnClickListener(view2 -> {
+        String torStatusLine = "OFFLINE".equals(hybridMode)
+                ? Lang.tr("⚪ Mode: OFFLINE ONLY (BLE/LAN mesh)", "⚪ मोड: सिर्फ़ ऑफ़लाइन (BLE/LAN मेश)")
+                : (this.app.router.isTorActive()
+                        ? Lang.tr("🟢 Online • Tor P2P Active (SOCKS " + this.app.prefs.getTorSocksPort() + ")", "🟢 ऑनलाइन • Tor P2P चालू (SOCKS " + this.app.prefs.getTorSocksPort() + ")")
+                        : Lang.tr("⚪ Offline • Auto fallback to BLE/LAN mesh", "⚪ ऑफ़लाइन • अपने-आप BLE/LAN मेश चालू"));
+        TextView info = new TextView(this);
+        info.setText(torStatusLine + "\n" + Lang.tr("Mode: ", "मोड: ") + hybridMode + " • " + Lang.tr("Online peers: ", "ऑनलाइन पीयर्स: ") + onionPeerCount
+                + "\n" + Lang.tr("My .onion: ", "मेरा .onion: ") + (myOnion.isEmpty() ? Lang.tr("Not set", "सेट नहीं") : myOnion));
+        info.setTextColor(this.theme.textSecondary);
+        info.setTextSize(12.0f);
+        info.setLineSpacing(0.0f, 1.3f);
+        info.setPadding(UiUtils.dp(this, 14.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 14.0f), UiUtils.dp(this, 12.0f));
+        info.setBackground(UiUtils.roundRect(this.theme.card, 14.0f, this));
+        body.addView(info);
+        addSpacer(body, 10);
+        Button modeBtn = styledButton(Lang.tr("Switch Mode: " + hybridMode, "मोड बदलें: " + hybridMode), this.theme.accent, this.theme.accentText);
+        modeBtn.setOnClickListener(v -> { ref[0].dismiss(); showHybridModeDialog(); });
+        body.addView(modeBtn);
+        addSpacer(body, 8);
+        Button onionBtn = styledButton(myOnion.isEmpty() ? Lang.tr("Set My .onion Address", "अपना .onion पता सेट करें") : Lang.tr("Update My .onion Address", "अपना .onion पता बदलें"), this.theme.card, this.theme.textPrimary);
+        onionBtn.setOnClickListener(v -> { ref[0].dismiss(); showSetMyOnionDialog(); });
+        body.addView(onionBtn);
+        addSpacer(body, 8);
+        Button createInvBtn = styledButton(Lang.tr("Create Invite Link (1-Time / Expiring)", "इनवाइट लिंक बनाएँ (वन-टाइम / एक्सपायरिंग)"), this.theme.card, this.theme.textPrimary);
+        createInvBtn.setOnClickListener(v -> { ref[0].dismiss(); showCreateInviteDialog(); });
+        body.addView(createInvBtn);
+        addSpacer(body, 8);
+        int activeInv = this.app.db.getActiveInviteTokens().size();
+        Button manageInvBtn = styledButton(Lang.tr("Manage Active Invites (" + activeInv + ")", "सक्रिय इनवाइट प्रबंधित करें (" + activeInv + ")"), this.theme.card, this.theme.textPrimary);
+        manageInvBtn.setOnClickListener(v -> { ref[0].dismiss(); showManageInvitesDialog(); });
+        body.addView(manageInvBtn);
+        addSpacer(body, 8);
+        Button addPeerBtn = styledButton(Lang.tr("Add Online Peer (.onion Invite)", "ऑनलाइन पीयर जोड़ें (.onion इनवाइट)"), this.theme.card, this.theme.textPrimary);
+        addPeerBtn.setOnClickListener(v -> { ref[0].dismiss(); showAddOnlinePeerDialog(); });
+        body.addView(addPeerBtn);
+        addSpacer(body, 8);
+        Button pingBtn = styledButton(Lang.tr("Check Tor & Ping Peers", "Tor जाँचें और पीयर्स को पिंग करें"), this.theme.card, this.theme.textPrimary);
+        pingBtn.setOnClickListener(v -> {
+            ref[0].dismiss();
             this.app.router.triggerTorProbe();
             if (this.app.router.isTorActive()) {
                 this.app.router.onTorBecameActive();
                 Toast.makeText(this, Lang.tr("Tor active — pinged online peers!", "Tor चालू है — ऑनलाइन पीयर्स को पिंग भेजा गया!"), 0).show();
             } else {
-                Toast.makeText(this, Lang.tr("Tor proxy not detected on 127.0.0.1:" + this.app.prefs.getTorSocksPort() + ". Start scripts/doomchat-tor.sh in Termux.", "127.0.0.1:" + this.app.prefs.getTorSocksPort() + " पर Tor नहीं मिला। Termux में scripts/doomchat-tor.sh चलाएँ।"), 1).show();
+                Toast.makeText(this, Lang.tr("Tor not detected. Start doomchat in Termux.", "Tor नहीं मिला। Termux में doomchat चलाएँ।"), 1).show();
             }
             renderTab(3);
         });
-        hybridCard.addView(pingTorBtn);
-        linearLayout.addView(hybridCard);
-        addSpacer(linearLayout, 14);
-        addSectionLabel(linearLayout, Lang.tr("SAFETY, PRIVACY & LEGAL", "सुरक्षा, प्राइवेसी और नियम"));
-        LinearLayout legalCard = makeCard();
-        int reportCount = this.app.db.getSafetyReportCount();
-        Button privacyBtn = styledButton(Lang.tr("Privacy Policy", "प्राइवेसी पॉलिसी"), this.theme.surface, this.theme.textPrimary);
-        privacyBtn.setOnClickListener(view2 -> SafetyHelper.openUrl(this, SafetyHelper.PRIVACY_POLICY_URL));
-        legalCard.addView(privacyBtn);
-        addSpacer(legalCard, 8);
-        Button termsBtn = styledButton(Lang.tr("Terms of Use & Community Rules", "उपयोग की शर्तें और नियम"), this.theme.surface, this.theme.textPrimary);
-        termsBtn.setOnClickListener(view2 -> SafetyHelper.showTermsDialog(this, false, null));
-        legalCard.addView(termsBtn);
-        addSpacer(legalCard, 8);
-        Button reportsBtn = styledButton(
-                Lang.tr("Local Safety Reports (" + reportCount + ")", "लोकल सेफ़्टी रिपोर्ट्स (" + reportCount + ")"),
-                this.theme.surface,
-                reportCount == 0 ? this.theme.textSecondary : this.theme.textPrimary);
-        reportsBtn.setOnClickListener(view2 -> SafetyHelper.showLocalReportsDialog(this, () -> renderTab(3)));
-        legalCard.addView(reportsBtn);
-        linearLayout.addView(legalCard);
-        addSpacer(linearLayout, 14);
-        addSectionLabel(linearLayout, "EMERGENCY / PANIC WIPE");
-        LinearLayout linearLayoutMakeCard7 = makeCard();
-        TextView textView4 = new TextView(this);
-        textView4.setText("Instantly delete all offline chats, peers, and generate a fresh encryption keypair.");
-        textView4.setTextColor(this.theme.textSecondary);
-        textView4.setTextSize(12.5f);
-        linearLayoutMakeCard7.addView(textView4);
-        addSpacer(linearLayoutMakeCard7, 10);
-        Button buttonStyledButton11 = styledButton(Lang.tr("Panic Wipe All Data & Reset ID", "सभी डेटा हटाएं और नई आईडी बनाएं"), this.theme.sos, -1);
-        buttonStyledButton11.setOnClickListener(new View.OnClickListener() { // from class: com.jarvis.meshchat.ui.MainActivity.23
-            @Override // android.view.View.OnClickListener
-            public final void onClick(View view2) {
-                MainActivity.this.m203lambda$buildSettingsTab$49$comjarvismeshchatuiMainActivity(view2);
+        body.addView(pingBtn);
+        ref[0] = showSettingsSheet(Lang.tr("Online P2P (Tor)", "ऑनलाइन P2P (Tor)"), body);
+    }
+
+    private void showMeshSettingsSheet() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(1);
+        final android.app.Dialog[] ref = new android.app.Dialog[1];
+        LinearLayout card = makeCard();
+        addToggleRow(card, Lang.tr("Mesh Service Active", "मेश सर्विस सक्रिय"), Lang.tr("Keep background relay running", "बैकग्राउंड रिले चालू रखें"), this.app.prefs.isMeshRunning(), z -> m185lambda$buildSettingsTab$31$comjarvismeshchatuiMainActivity(z));
+        addToggleRow(card, Lang.tr("Multi-Hop Relay", "मल्टी-हॉप रिले"), Lang.tr("Forward encrypted packets (A → B → C)", "एन्क्रिप्टेड पैकेट आगे भेजें"), this.app.prefs.isRelayEnabled(), z -> m186lambda$buildSettingsTab$32$comjarvismeshchatuiMainActivity(z));
+        addToggleRow(card, Lang.tr("Bluetooth LE Transport", "ब्लूटूथ LE कनेक्शन"), Lang.tr("Direct phone-to-phone mesh", "सीधा फ़ोन-टू-फ़ोन मेश"), this.app.prefs.isBleEnabled(), z -> m188lambda$buildSettingsTab$34$comjarvismeshchatuiMainActivity(z));
+        addToggleRow(card, Lang.tr("Hotspot / Wi-Fi LAN", "हॉटस्पॉट / वाई-फाई LAN"), Lang.tr("Fast local chat, files & calls", "तेज़ लोकल चैट, फ़ाइल और कॉल"), this.app.prefs.isLanEnabled(), z -> m189lambda$buildSettingsTab$35$comjarvismeshchatuiMainActivity(z));
+        addToggleRow(card, Lang.tr("Message Notifications", "मैसेज नोटिफ़िकेशन"), Lang.tr("Alert on incoming messages", "नए मैसेज का अलर्ट"), this.app.prefs.isNotificationsEnabled(), z -> m190lambda$buildSettingsTab$36$comjarvismeshchatuiMainActivity(z));
+        addToggleRow(card, Lang.tr("Battery-Saver Scan", "बैटरी सेवर स्कैन"), Lang.tr("30 min silent background sync", "30 मिनट साइलेंट बैकग्राउंड स्कैन"), this.app.prefs.isBatterySaver(), z -> m191lambda$buildSettingsTab$37$comjarvismeshchatuiMainActivity(z));
+        body.addView(card);
+        addSpacer(body, 10);
+        Button toneBtn = styledButton(Lang.tr("Notification Sound Tone", "नोटिफ़िकेशन टोन बदलें"), this.theme.card, this.theme.textPrimary);
+        toneBtn.setOnClickListener(v -> { ref[0].dismiss(); m192lambda$buildSettingsTab$38$comjarvismeshchatuiMainActivity(v); });
+        body.addView(toneBtn);
+        addSpacer(body, 8);
+        Button ttlBtn = styledButton(Lang.tr("Max Relay Hops (TTL): ", "अधिकतम रिले हॉप्स (TTL): ") + this.app.prefs.getDefaultTtl(), this.theme.card, this.theme.textPrimary);
+        ttlBtn.setOnClickListener(v -> { ref[0].dismiss(); m193lambda$buildSettingsTab$39$comjarvismeshchatuiMainActivity(v); });
+        body.addView(ttlBtn);
+        ref[0] = showSettingsSheet(Lang.tr("Mesh & Notifications", "मेश और नोटिफ़िकेशन"), body);
+    }
+
+    private void showInviteShareSheet() {
+        List<ModernSheet.Option> opts = new ArrayList<>();
+        opts.add(new ModernSheet.Option("👥", Lang.tr("Invite from Contacts", "कॉन्टैक्ट से इनवाइट करें"),
+                Lang.tr("Pick a contact (no permission needed) & send via WhatsApp / SMS", "कॉन्टैक्ट चुनें (बिना परमिशन) और WhatsApp / SMS भेजें"),
+                "PRIVATE", this.theme.accent, false, this::launchContactPicker));
+        opts.add(new ModernSheet.Option("📲", Lang.tr("Share App & Setup Guide", "ऐप व सेटअप गाइड शेयर करें"),
+                Lang.tr("Send latest GitHub APK link + install & Tor guide", "लेटेस्ट GitHub APK लिंक + इंस्टॉल व Tor गाइड भेजें"),
+                "GITHUB", Color.parseColor("#0EA5E9"), false, () -> showContactInviteDialog(null, null)));
+        opts.add(new ModernSheet.Option("🔗", Lang.tr("Create 1-Time Tor Invite", "वन-टाइम Tor इनवाइट बनाएँ"),
+                Lang.tr("Expiring direct P2P invite link for friends far away", "दूर बैठे दोस्तों के लिए एक्सपायरिंग P2P लिंक"),
+                "P2P", Color.parseColor("#10B981"), false, this::showCreateInviteDialog));
+        opts.add(new ModernSheet.Option("⚡", Lang.tr("Share Files on LAN", "LAN पर फ़ाइल शेयर करें"),
+                Lang.tr("Send APK or media directly over Wi-Fi / Hotspot", "Wi-Fi / हॉटस्पॉट पर सीधे APK या फ़ाइल भेजें"),
+                "LAN", Color.parseColor("#F59E0B"), false, () -> startActivity(new Intent(this, (Class<?>) ShareActivity.class))));
+        ModernSheet.showOptions(this, this.theme,
+                Lang.tr("Invite Friends & Share", "दोस्तों को बुलाएँ और शेयर करें"),
+                Lang.tr("Zero servers — DoomChat never uploads your contacts.", "ज़ीरो सर्वर — आपके कॉन्टैक्ट्स कहीं अपलोड नहीं होते।"),
+                opts);
+    }
+
+    private void showLegalAndResetSheet() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(1);
+        final android.app.Dialog[] ref = new android.app.Dialog[1];
+        Button privacyBtn = styledButton(Lang.tr("Privacy Policy", "प्राइवेसी पॉलिसी"), this.theme.card, this.theme.textPrimary);
+        privacyBtn.setOnClickListener(v -> { ref[0].dismiss(); SafetyHelper.openUrl(this, SafetyHelper.PRIVACY_POLICY_URL); });
+        body.addView(privacyBtn);
+        addSpacer(body, 8);
+        Button termsBtn = styledButton(Lang.tr("Terms of Use & Rules", "उपयोग की शर्तें और नियम"), this.theme.card, this.theme.textPrimary);
+        termsBtn.setOnClickListener(v -> { ref[0].dismiss(); SafetyHelper.showTermsDialog(this, false, null); });
+        body.addView(termsBtn);
+        addSpacer(body, 14);
+        TextView warn = new TextView(this);
+        warn.setText(Lang.tr("Emergency Panic Wipe instantly erases all chats, peers, invites, and resets your encryption identity.", "पैनिक वाइप तुरंत सभी चैट्स, पीयर्स, इनवाइट्स हटाकर नई एन्क्रिप्शन आईडी बना देगा।"));
+        warn.setTextColor(this.theme.textSecondary);
+        warn.setTextSize(12.0f);
+        body.addView(warn);
+        addSpacer(body, 10);
+        Button wipeBtn = styledButton(Lang.tr("Panic Wipe All Data & Reset ID", "सभी डेटा हटाएँ और नई आईडी बनाएँ"), this.theme.sos, -1);
+        wipeBtn.setOnClickListener(v -> { ref[0].dismiss(); m203lambda$buildSettingsTab$49$comjarvismeshchatuiMainActivity(v); });
+        body.addView(wipeBtn);
+        ref[0] = showSettingsSheet(Lang.tr("Help, Legal & Reset", "मदद, नियम और रीसेट"), body);
+    }
+
+    private void showTopOverflowMenu() {
+        List<ModernSheet.Option> opts = new ArrayList<>();
+        opts.add(new ModernSheet.Option("👥", Lang.tr("Invite from Contacts", "कॉन्टैक्ट से इनवाइट करें"),
+                Lang.tr("WhatsApp / SMS with latest release link", "लेटेस्ट रिलीज़ लिंक के साथ WhatsApp / SMS"),
+                "", this.theme.accent, false, this::launchContactPicker));
+        opts.add(new ModernSheet.Option("#", Lang.tr("New Group Channel", "नया ग्रुप चैनल"),
+                Lang.tr("Create or join an encrypted mesh channel", "एन्क्रिप्टेड मेश चैनल बनाएँ या जुड़ें"),
+                "", Color.parseColor("#8B5CF6"), false, this::showCreateChannelDialog));
+        opts.add(new ModernSheet.Option("🔗", Lang.tr("Add Online Peer (.onion)", "ऑनलाइन पीयर जोड़ें (.onion)"),
+                Lang.tr("Paste a friend's invite link", "दोस्त का इनवाइट लिंक पेस्ट करें"),
+                "", Color.parseColor("#10B981"), false, this::showAddOnlinePeerDialog));
+        opts.add(new ModernSheet.Option("⚡", Lang.tr("Share Files (LAN)", "फ़ाइल शेयर (LAN)"),
+                Lang.tr("Direct Wi-Fi transfer nearby", "पास के फ़ोन को सीधा ट्रांसफ़र"),
+                "", Color.parseColor("#F59E0B"), false, () -> startActivity(new Intent(this, (Class<?>) ShareActivity.class))));
+        opts.add(new ModernSheet.Option("⚙", Lang.tr("Settings", "सेटिंग्स"),
+                Lang.tr("Theme, Tor P2P, Privacy & Blocked Peers", "थीम, Tor P2P, प्राइवेसी और ब्लॉक लिस्ट"),
+                "", Color.parseColor("#64748B"), false, () -> { this.currentTab = TAB_SETTINGS; renderTab(TAB_SETTINGS); }));
+        ModernSheet.showOptions(this, this.theme, "DoomChat", Lang.tr("Quick Actions", "त्वरित विकल्प"), opts);
+    }
+
+    private void showNewChatSheet() {
+        List<ModernSheet.Option> opts = new ArrayList<>();
+        final List<Peer> known = new ArrayList<>();
+        for (Peer p : this.app.router.getPeersList()) {
+            if (!p.blocked) {
+                known.add(p);
             }
-        });
-        linearLayoutMakeCard7.addView(buttonStyledButton11);
-        linearLayout.addView(linearLayoutMakeCard7);
+        }
+        if (!known.isEmpty()) {
+            opts.add(new ModernSheet.Option("💬", Lang.tr("Start Chat with Peer (" + known.size() + ")", "सेव किए गए पीयर से चैट (" + known.size() + ")"),
+                    Lang.tr("Message nearby or online DoomChat friends", "पास या ऑनलाइन DoomChat दोस्तों से बात करें"),
+                    "READY", this.theme.online, false, () -> showPeerPickerForChat(known)));
+        }
+        opts.add(new ModernSheet.Option("👥", Lang.tr("Invite from Contacts", "कॉन्टैक्ट से इनवाइट करें"),
+                Lang.tr("Pick a friend & send download link via WhatsApp / SMS", "दोस्त चुनें और WhatsApp / SMS पर लिंक भेजें"),
+                "INVITE", this.theme.accent, false, this::launchContactPicker));
+        opts.add(new ModernSheet.Option("🔗", Lang.tr("Add Online Peer (.onion)", "ऑनलाइन पीयर जोड़ें (.onion)"),
+                Lang.tr("Connect across cities using an invite link", "इनवाइट लिंक से दूर बैठे दोस्त से जुड़ें"),
+                "P2P", Color.parseColor("#10B981"), false, this::showAddOnlinePeerDialog));
+        opts.add(new ModernSheet.Option("🔑", Lang.tr("Create 1-Time Invite Link", "वन-टाइम इनवाइट लिंक बनाएँ"),
+                Lang.tr("Generate a single-use or expiring Tor link", "एक बार चलने वाला या एक्सपायरिंग लिंक बनाएँ"),
+                "TOR", Color.parseColor("#0EA5E9"), false, this::showCreateInviteDialog));
+        opts.add(new ModernSheet.Option("#", Lang.tr("New Group Channel", "नया ग्रुप चैनल"),
+                Lang.tr("Create or join an offline mesh group", "ऑफ़लाइन मेश ग्रुप बनाएँ या जुड़ें"),
+                "", Color.parseColor("#8B5CF6"), false, this::showCreateChannelDialog));
+        opts.add(new ModernSheet.Option("📢", Lang.tr("Nearby Broadcast", "आस-पास ब्रॉडकास्ट"),
+                Lang.tr("Talk to everyone in offline range", "ऑफ़लाइन रेंज में सभी से बात करें"),
+                "MESH", Color.parseColor("#F59E0B"), false, () -> m172lambda$buildChatsTab$8$comjarvismeshchatuiMainActivity("nearby", Lang.tr("Nearby Broadcast", "आस-पास ब्रॉडकास्ट"))));
+        ModernSheet.showOptions(this, this.theme,
+                Lang.tr("New Chat & Invite", "नई चैट और इनवाइट"),
+                Lang.tr("Zero-server contacts: only picks the contact you tap.", "ज़ीरो सर्वर: सिर्फ़ वही कॉन्टैक्ट पढ़ता है जिसे आप चुनते हैं।"),
+                opts);
+    }
+
+    private void showPeerPickerForChat(final List<Peer> peers) {
+        String[] labels = new String[peers.size()];
+        for (int i = 0; i < peers.size(); i++) {
+            Peer p = peers.get(i);
+            String name = (p.nickname == null || p.nickname.isEmpty()) ? p.nodeId : p.nickname;
+            labels[i] = (p.isOnline() ? "🟢 " : "⚪ ") + name + " (" + p.nodeId + ")";
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(Lang.tr("DoomChat Peers", "DoomChat पीयर्स"))
+                .setItems(labels, (d, idx) -> {
+                    Peer sel = peers.get(idx);
+                    String name = (sel.nickname == null || sel.nickname.isEmpty()) ? sel.nodeId : sel.nickname;
+                    m172lambda$buildChatsTab$8$comjarvismeshchatuiMainActivity("dm:" + sel.nodeId, name);
+                })
+                .setNegativeButton(Lang.tr("Cancel", "रद्द करें"), null)
+                .show();
+    }
+
+    private void launchContactPicker() {
+        try {
+            Intent pick = new Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
+            startActivityForResult(pick, REQ_PICK_CONTACT);
+        } catch (Exception e) {
+            showContactInviteDialog(null, null);
+        }
+    }
+
+    private void handlePickedContact(Uri contactUri) {
+        String name = null;
+        String phone = null;
+        try (Cursor c = getContentResolver().query(
+                contactUri,
+                new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER},
+                null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                name = c.getString(0);
+                phone = c.getString(1);
+            }
+        } catch (Exception ignored) {
+        }
+        showContactInviteDialog(name, phone);
+    }
+
+    private String buildAppInviteMessage(String contactName, boolean includeOneTimeTor) {
+        String greeting = (contactName != null && !contactName.trim().isEmpty())
+                ? "Hi " + contactName.trim() + "!\n\n"
+                : "Hey!\n\n";
+        StringBuilder sb = new StringBuilder();
+        sb.append(greeting);
+        sb.append("Join me on DoomChat — private chat with zero servers, zero ads, and offline mesh + online P2P!\n\n");
+        sb.append("1. Download latest APK & Tor Kit:\n").append(RELEASE_URL).append("\n\n");
+        sb.append("2. Quick Setup:\n");
+        sb.append("• Install DoomChat-v2.17.0.apk (works offline instantly via Bluetooth & Wi-Fi LAN).\n");
+        sb.append("• For long-range online P2P: install Termux + unzip DoomChat-Termux-Tor-Kit.zip and run 'doomchat'.\n");
+        if (includeOneTimeTor) {
+            String oneTime = this.app.router.buildMyOnionInvite(86_400_000L, true, "Contact invite (24h)");
+            if (oneTime != null) {
+                sb.append("\n3. My private 1-time invite link (expires in 24h):\n").append(oneTime).append("\n");
+            }
+        }
+        return sb.toString();
+    }
+
+    private void showContactInviteDialog(final String contactName, final String rawPhone) {
+        final boolean hasOnion = TorMeshTransport.normalizeOnionAddress(this.app.prefs.getMyOnionAddress()) != null;
+        final String digits = normalizePhoneDigits(rawPhone);
+        String who = (contactName != null && !contactName.trim().isEmpty()) ? contactName.trim() : Lang.tr("Friends", "दोस्तों को");
+        List<ModernSheet.Option> opts = new ArrayList<>();
+        opts.add(new ModernSheet.Option("💬", Lang.tr("Invite via WhatsApp", "WhatsApp पर इनवाइट भेजें"),
+                digits.isEmpty() ? Lang.tr("Opens WhatsApp share picker", "WhatsApp चैट चुनें") : Lang.tr("Send directly to " + rawPhone, "सीधे " + rawPhone + " को भेजें"),
+                "WA", Color.parseColor("#25D366"), false, () -> sendWhatsAppInvite(digits, buildAppInviteMessage(contactName, false))));
+        if (hasOnion) {
+            opts.add(new ModernSheet.Option("🔐", Lang.tr("WhatsApp + 1-Time Tor Link", "WhatsApp + वन-टाइम Tor लिंक"),
+                    Lang.tr("Includes APK link, setup guide & a 24h single-use P2P invite", "APK लिंक, गाइड और 24h सिंगल-यूज़ P2P लिंक सहित"),
+                    "24H", this.theme.online, false, () -> sendWhatsAppInvite(digits, buildAppInviteMessage(contactName, true))));
+        }
+        opts.add(new ModernSheet.Option("✉", Lang.tr("Invite via SMS", "SMS से इनवाइट भेजें"),
+                digits.isEmpty() ? Lang.tr("Opens your SMS app", "SMS ऐप खोलें") : Lang.tr("Text " + rawPhone, rawPhone + " को SMS करें"),
+                "SMS", Color.parseColor("#38BDF8"), false, () -> sendSmsInvite(digits, buildAppInviteMessage(contactName, hasOnion))));
+        opts.add(new ModernSheet.Option("📤", Lang.tr("Share via Any App", "किसी भी ऐप से शेयर करें"),
+                Lang.tr("Telegram, Email, Signal or Copy link", "Telegram, Email या कॉपी करें"),
+                "", Color.parseColor("#8B5CF6"), false, () -> shareTextGeneric(buildAppInviteMessage(contactName, hasOnion))));
+        ModernSheet.showOptions(this, this.theme,
+                Lang.tr("Invite " + who, who + " को इनवाइट करें"),
+                Lang.tr("Sends latest GitHub release link + quick setup guide.", "लेटेस्ट GitHub रिलीज़ लिंक और आसान सेटअप गाइड भेजेगा।"),
+                opts);
+    }
+
+    private String normalizePhoneDigits(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String d = raw.replaceAll("[^0-9]", "");
+        if (d.length() == 10) {
+            return "91" + d;
+        }
+        return d;
+    }
+
+    private void sendWhatsAppInvite(String digits, String text) {
+        try {
+            if (!digits.isEmpty()) {
+                Uri uri = Uri.parse("https://wa.me/" + digits + "?text=" + URLEncoder.encode(text, "UTF-8"));
+                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                return;
+            }
+            Intent wa = new Intent(Intent.ACTION_SEND);
+            wa.setType("text/plain");
+            wa.setPackage("com.whatsapp");
+            wa.putExtra(Intent.EXTRA_TEXT, text);
+            startActivity(wa);
+        } catch (Exception e) {
+            shareTextGeneric(text);
+        }
+    }
+
+    private void sendSmsInvite(String digits, String text) {
+        try {
+            Intent sms = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + digits));
+            sms.putExtra("sms_body", text);
+            startActivity(sms);
+        } catch (Exception e) {
+            shareTextGeneric(text);
+        }
+    }
+
+    private void shareTextGeneric(String text) {
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, text);
+        startActivity(Intent.createChooser(send, Lang.tr("Invite to DoomChat", "DoomChat पर इनवाइट करें")));
     }
 
     /* JADX INFO: renamed from: lambda$buildSettingsTab$26$com-jarvis-meshchat-ui-MainActivity, reason: not valid java name */
@@ -1788,24 +2090,34 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
             this.app.prefs.setNotifToneUri(uri == null ? "" : uri.toString());
             this.app.notifications.recreateMessageChannelWithTone();
             Toast.makeText(this, uri == null ? "Notifications set to Silent" : "Custom notification tone updated!", 0).show();
+        } else if (i == REQ_PICK_CONTACT && i2 == -1 && intent != null && intent.getData() != null) {
+            handlePickedContact(intent.getData());
         }
+    }
+
+    private void addListDivider(LinearLayout parent, int leftIndentDp) {
+        View d = new View(this);
+        d.setBackgroundColor(this.theme.divider);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 1);
+        lp.leftMargin = UiUtils.dp(this, leftIndentDp);
+        parent.addView(d, lp);
     }
 
     private View makeConversationCard(String str, String str2, String str3, String str4, String str5, int i, int i2, String str6, final Runnable runnable) {
         LinearLayout linearLayout = new LinearLayout(this);
         linearLayout.setOrientation(0);
         linearLayout.setGravity(16);
-        linearLayout.setPadding(UiUtils.dp(this, 12.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 12.0f));
-        linearLayout.setBackground(UiUtils.roundRect(this.theme.card, 14.0f, this));
+        linearLayout.setPadding(UiUtils.dp(this, 16.0f), UiUtils.dp(this, 11.0f), UiUtils.dp(this, 16.0f), UiUtils.dp(this, 11.0f));
+        linearLayout.setBackgroundColor(Color.TRANSPARENT);
         TextView textView = new TextView(this);
         textView.setText(str5);
         textView.setTextColor(-1);
-        textView.setTextSize(15.0f);
+        textView.setTextSize(16.0f);
         textView.setTypeface(null, 1);
         textView.setGravity(17);
         textView.setBackground(UiUtils.circle(i));
-        LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(UiUtils.dp(this, 46.0f), UiUtils.dp(this, 46.0f));
-        layoutParams.rightMargin = UiUtils.dp(this, 12.0f);
+        LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(UiUtils.dp(this, 50.0f), UiUtils.dp(this, 50.0f));
+        layoutParams.rightMargin = UiUtils.dp(this, 13.0f);
         linearLayout.addView(textView, layoutParams);
         LinearLayout linearLayout2 = new LinearLayout(this);
         linearLayout2.setOrientation(1);
@@ -1816,7 +2128,7 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         TextView textView2 = new TextView(this);
         textView2.setText(str2);
         textView2.setTextColor(this.theme.textPrimary);
-        textView2.setTextSize(15.0f);
+        textView2.setTextSize(15.5f);
         textView2.setTypeface(null, 1);
         textView2.setSingleLine(true);
         textView2.setEllipsize(TextUtils.TruncateAt.END);
@@ -1824,8 +2136,8 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         linearLayout3.addView(textView2);
         TextView textView3 = new TextView(this);
         textView3.setText(str4);
-        textView3.setTextColor(this.theme.textSecondary);
-        textView3.setTextSize(11.0f);
+        textView3.setTextColor(i2 > 0 ? this.theme.accent : this.theme.textSecondary);
+        textView3.setTextSize(11.5f);
         linearLayout3.addView(textView3);
         linearLayout2.addView(linearLayout3);
         LinearLayout linearLayout4 = new LinearLayout(this);
@@ -1835,7 +2147,7 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         TextView textView4 = new TextView(this);
         textView4.setText(str3);
         textView4.setTextColor(this.theme.textSecondary);
-        textView4.setTextSize(12.5f);
+        textView4.setTextSize(13.2f);
         textView4.setSingleLine(true);
         textView4.setEllipsize(TextUtils.TruncateAt.END);
         textView4.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
@@ -1847,22 +2159,29 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
             textView5.setTextSize(11.0f);
             textView5.setTypeface(null, 1);
             textView5.setGravity(17);
-            textView5.setPadding(UiUtils.dp(this, 7.0f), UiUtils.dp(this, 2.0f), UiUtils.dp(this, 7.0f), UiUtils.dp(this, 2.0f));
+            textView5.setMinWidth(UiUtils.dp(this, 22.0f));
+            textView5.setPadding(UiUtils.dp(this, 6.0f), UiUtils.dp(this, 2.0f), UiUtils.dp(this, 6.0f), UiUtils.dp(this, 2.0f));
             textView5.setBackground(UiUtils.roundRect(this.theme.accent, 12.0f, this));
-            linearLayout4.addView(textView5);
-        } else if (str6 != null && !str6.isEmpty()) {
+            LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(-2, -2);
+            badgeLp.leftMargin = UiUtils.dp(this, 8.0f);
+            linearLayout4.addView(textView5, badgeLp);
+        } else if ("ONLINE".equals(str6)) {
+            View dot = new View(this);
+            dot.setBackground(UiUtils.circle(this.theme.online));
+            LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(UiUtils.dp(this, 9.0f), UiUtils.dp(this, 9.0f));
+            dotLp.leftMargin = UiUtils.dp(this, 8.0f);
+            linearLayout4.addView(dot, dotLp);
+        } else if (str6 != null && !str6.isEmpty() && !"E2EE".equals(str6) && !"OPEN".equals(str6)) {
             TextView textView6 = new TextView(this);
             textView6.setText(str6);
-            boolean zEquals = "ONLINE".equals(str6);
-            AppTheme appTheme = this.theme;
-            textView6.setTextColor(zEquals ? appTheme.online : appTheme.accent);
-            textView6.setTextSize(10.0f);
+            textView6.setTextColor(this.theme.accent);
+            textView6.setTextSize(9.5f);
             textView6.setTypeface(null, 1);
             textView6.setPadding(UiUtils.dp(this, 6.0f), UiUtils.dp(this, 2.0f), UiUtils.dp(this, 6.0f), UiUtils.dp(this, 2.0f));
-            boolean zEquals2 = "ONLINE".equals(str6);
-            AppTheme appTheme2 = this.theme;
-            textView6.setBackground(UiUtils.roundRect(adjustAlpha(zEquals2 ? appTheme2.online : appTheme2.accent, 0.14f), 8.0f, this));
-            linearLayout4.addView(textView6);
+            textView6.setBackground(UiUtils.roundRect(adjustAlpha(this.theme.accent, 0.14f), 8.0f, this));
+            LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(-2, -2);
+            tagLp.leftMargin = UiUtils.dp(this, 8.0f);
+            linearLayout4.addView(textView6, tagLp);
         }
         linearLayout2.addView(linearLayout4);
         linearLayout.addView(linearLayout2);
