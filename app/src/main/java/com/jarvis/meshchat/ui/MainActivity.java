@@ -21,12 +21,14 @@ import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.jarvis.meshchat.MeshApp;
+import com.jarvis.meshchat.R;
 import com.jarvis.meshchat.call.WalkieTalkieEngine;
 import com.jarvis.meshchat.data.MeshDatabase;
 import com.jarvis.meshchat.mesh.MeshRouter;
@@ -206,6 +208,12 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         linearLayout.setGravity(16);
         linearLayout.setPadding(UiUtils.dp(this, 16.0f), UiUtils.dp(this, 14.0f), UiUtils.dp(this, 14.0f), UiUtils.dp(this, 12.0f));
         linearLayout.setTag("topBar");
+        ImageView brandLogo = new ImageView(this);
+        brandLogo.setImageResource(R.drawable.ic_launcher);
+        brandLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(UiUtils.dp(this, 36.0f), UiUtils.dp(this, 36.0f));
+        logoLp.rightMargin = UiUtils.dp(this, 10.0f);
+        linearLayout.addView(brandLogo, logoLp);
         LinearLayout linearLayout2 = new LinearLayout(this);
         linearLayout2.setOrientation(1);
         linearLayout2.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
@@ -1173,7 +1181,7 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         addSpacer(linearLayout, 18);
 
         TextView ver = new TextView(this);
-        ver.setText("DoomChat v2.18.0  •  Zero Central Servers");
+        ver.setText("DoomChat v2.19.0  •  Zero Central Servers");
         ver.setTextColor(this.theme.textSecondary);
         ver.setTextSize(11.5f);
         ver.setGravity(17);
@@ -1628,7 +1636,7 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         sb.append("Join me on DoomChat — private chat with zero servers, zero ads, and offline mesh + online P2P!\n\n");
         sb.append("1. Download latest APK & Tor Kit:\n").append(RELEASE_URL).append("\n\n");
         sb.append("2. Quick Setup:\n");
-        sb.append("• Install DoomChat-v2.18.0.apk (works offline instantly via Bluetooth & Wi-Fi LAN).\n");
+        sb.append("• Install DoomChat-v2.19.0.apk (works offline instantly via Bluetooth & Wi-Fi LAN).\n");
         sb.append("• For long-range online P2P: install Termux + unzip DoomChat-Termux-Tor-Kit.zip and run 'doomchat'.\n");
         if (includeOneTimeTor) {
             String oneTime = this.app.router.buildMyOnionInvite(86_400_000L, true, "Contact invite (24h)");

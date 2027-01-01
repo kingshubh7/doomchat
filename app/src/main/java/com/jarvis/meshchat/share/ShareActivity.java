@@ -13,6 +13,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -103,11 +104,17 @@ public class ShareActivity extends Activity implements ShareEngine.ShareListener
             }
         });
         linearLayout2.addView(textView);
+        ImageView brandLogo = new ImageView(this);
+        brandLogo.setImageResource(com.jarvis.meshchat.R.drawable.ic_launcher);
+        brandLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(UiUtils.dp(this, 30.0f), UiUtils.dp(this, 30.0f));
+        logoLp.rightMargin = UiUtils.dp(this, 9.0f);
+        linearLayout2.addView(brandLogo, logoLp);
         LinearLayout linearLayout3 = new LinearLayout(this);
         linearLayout3.setOrientation(1);
         linearLayout3.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
         TextView textView2 = new TextView(this);
-        textView2.setText(Lang.tr("⚡ DoomChat Share", "⚡ DoomChat शेयर"));
+        textView2.setText(Lang.tr("DoomChat Share", "DoomChat शेयर"));
         textView2.setTextColor(this.theme.textPrimary);
         textView2.setTextSize(19.0f);
         textView2.setTypeface(null, 1);
