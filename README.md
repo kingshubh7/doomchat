@@ -1,14 +1,14 @@
-# DoomChat (`com.jarvis.meshchat`) — v2.17.0
+# DoomChat (`com.jarvis.meshchat`) — v2.18.0
 
-- **Latest Release:** [`v2.17.0`](https://github.com/kingshubh7/doomchat/releases/latest) (`versionCode 24`, `targetSdk 36` / Android 16, v2+v3 signed APK + validated Play Store `.aab`)
-- **User Manual (PDF):** `DoomChat-v2.17.0-User-Manual.pdf` (attached on every GitHub Release)
+- **Latest Release:** [`v2.18.0`](https://github.com/kingshubh7/doomchat/releases/latest) (`versionCode 25`, `targetSdk 36` / Android 16, v2+v3 signed APK + validated Play Store `.aab`)
+- **User Manual (PDF):** `DoomChat-v2.18.0-User-Manual.pdf` (attached on every GitHub Release)
 - **Original Backup:** `orig/base.apk` (`v2.12.2`, `versionCode 16`)
 - **Privacy Policy:** [PRIVACY_POLICY.md](PRIVACY_POLICY.md) • **Full Audit Report:** [AUDIT_REPORT.md](AUDIT_REPORT.md)
 
 ## Folder Layout
 - `orig/base.apk` — Untouched original backup
-- `DoomChat-v2.17.0.apk` / `DoomChat-v2.17.0.aab` — Latest signed APK & Play Store App Bundle (gitignored; download from [GitHub Releases](https://github.com/kingshubh7/doomchat/releases/latest))
-- `DoomChat-v2.17.0-User-Manual.pdf` — Updated 6-page vector PDF setup & feature manual
+- `DoomChat-v2.18.0.apk` / `DoomChat-v2.18.0.aab` — Latest signed APK & Play Store App Bundle (gitignored; download from [GitHub Releases](https://github.com/kingshubh7/doomchat/releases/latest))
+- `DoomChat-v2.18.0-User-Manual.pdf` — Updated 6-page vector PDF setup & feature manual
 - `doomchat-v214-dev.jks` / `doomchat-dev.jks` — Signing keystores (excluded from Git via `.gitignore`)
 - `app/src/main/java/` — Hardened Java source tree (zero third-party trackers/SDKs)
 - `app/src/main/res/` & `app/src/main/AndroidManifest.xml` — Adaptive icons, network security config, manifest
@@ -48,7 +48,11 @@ All major security, reliability, and performance upgrades have been implemented 
 - **`ShareEngine.java` & `ShareActivity.java`**: 30s socket timeouts, non-negative size & filename sanitization, `AtomicBoolean` transfer lock, debounced peer refresh.
 - **`UiUtils.java`, `RadarView.java`, `NotificationHelper.java`, `MeshService.java`, `MainActivity.java`, `ChatActivity.java`**: Two-pass `inSampleSize` image decoding, cached `SweepGradient`, old channel deletion & collision-free SOS IDs, `WakeLock` renewal, debounced tab refresh + `pttPressed` guard + `onPause()` TX stop, `REQ_PTT_AUDIO` handling, off-UI-thread media/file processing (no double-GZIP), `getLatestMessages()` read receipts, contact-card locked-network check.
 
-## Release History (`v2.14.0` → `v2.17.0`)
+## Release History (`v2.14.0` → `v2.18.0`)
+
+### `v2.18.0` — Bottom Share Tab & Top-Menu Settings
+- Replaced the bottom navigation **Settings** tab with direct **Share** (`ShareActivity`, fast LAN file transfer) — **Settings** lives cleanly inside the top **`⋮`** menu with a `← Settings` header and back-button navigation to **Chats**.
+- Refreshed Settings icon badges for crisp uniform contrast (`Invite Friends & Share`, `Help, Legal & Reset`).
 
 ### `v2.17.0` — Modern WhatsApp-Style UI & Zero-Permission Contacts Invite
 - Crisp **Dark** (`#0B141A` / `#005C4B` bubbles / `#22C55E`) and **Light** (`#F0F2F5` / `#008069`) palettes (3 modes: **System Default**, **Dark**, **Light**).

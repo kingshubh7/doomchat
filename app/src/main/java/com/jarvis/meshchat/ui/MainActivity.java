@@ -280,7 +280,7 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         this.bottomBar = new LinearLayout(this);
         this.bottomBar.setOrientation(0);
         this.bottomBar.setPadding(UiUtils.dp(this, 4.0f), UiUtils.dp(this, 8.0f), UiUtils.dp(this, 4.0f), UiUtils.dp(this, 10.0f));
-        String[] strArr = {"💬\nChats", "#\nChannels", "📡\nPeers", "⚙\nSettings"};
+        String[] strArr = {"💬\nChats", "#\nChannels", "📡\nPeers", "⚡\nShare"};
         for (int i = 0; i < 4; i++) {
             final int tabIdx = i;
             TextView textView3 = new TextView(this);
@@ -322,8 +322,22 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
 
     /* JADX INFO: renamed from: lambda$buildShell$4$com-jarvis-meshchat-ui-MainActivity, reason: not valid java name */
     /* synthetic */ void m207lambda$buildShell$4$comjarvismeshchatuiMainActivity(int i, View view) {
+        if (i == 3) {
+            startActivity(new Intent(this, (Class<?>) ShareActivity.class));
+            return;
+        }
         this.currentTab = i;
         renderTab(i);
+    }
+
+    @Override // android.app.Activity
+    public void onBackPressed() {
+        if (this.currentTab == TAB_SETTINGS) {
+            this.currentTab = TAB_CHATS;
+            renderTab(TAB_CHATS);
+            return;
+        }
+        super.onBackPressed();
     }
 
     private void updateChromeColors() {
@@ -353,12 +367,12 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
     }
 
     private void updateTabHighlights() {
-        String[] strArr = {"💬\n" + Lang.tr("Chats", "चैट्स"), "#\n" + Lang.tr("Channels", "चैनल"), "📡\n" + Lang.tr("Peers", "पीयर"), "⚙\n" + Lang.tr("Settings", "सेटिंग्स")};
+        String[] strArr = {"💬\n" + Lang.tr("Chats", "चैट्स"), "#\n" + Lang.tr("Channels", "चैनल"), "📡\n" + Lang.tr("Peers", "पीयर"), "⚡\n" + Lang.tr("Share", "शेयर")};
         for (int i = 0; i < 4; i++) {
             this.tabButtons[i].setText(strArr[i]);
             int i2 = this.currentTab;
             TextView[] textViewArr = this.tabButtons;
-            if (i == i2) {
+            if (i < 3 && i == i2) {
                 textViewArr[i].setTextColor(this.theme.accent);
                 this.tabButtons[i].setTypeface(null, 1);
                 this.tabButtons[i].setBackground(UiUtils.roundRect(adjustAlpha(this.theme.accent, 0.14f), 14.0f, this));
@@ -1034,6 +1048,21 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
     }
 
     private void buildSettingsTab(LinearLayout linearLayout) {
+        // Compact back header when Settings is opened from top ⋮ menu
+        LinearLayout sHdr = new LinearLayout(this);
+        sHdr.setOrientation(0);
+        sHdr.setGravity(16);
+        sHdr.setPadding(UiUtils.dp(this, 2.0f), 0, 0, UiUtils.dp(this, 10.0f));
+        TextView backBtn = new TextView(this);
+        backBtn.setText(Lang.tr("←  Settings", "←  सेटिंग्स"));
+        backBtn.setTextColor(this.theme.textPrimary);
+        backBtn.setTextSize(17.5f);
+        backBtn.setTypeface(null, 1);
+        backBtn.setPadding(0, UiUtils.dp(this, 4.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 4.0f));
+        backBtn.setOnClickListener(v -> { this.currentTab = TAB_CHATS; renderTab(TAB_CHATS); });
+        sHdr.addView(backBtn);
+        linearLayout.addView(sHdr);
+
         // 1. Sleek WhatsApp-style Profile Header Card
         String nick = this.app.prefs.getNickname();
         String statusTag = this.app.prefs.getStatusTag();
@@ -1129,13 +1158,13 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
                 this::showMeshSettingsSheet));
         addListDivider(group, 66);
 
-        group.addView(makeSettingsRow("➕", Color.parseColor("#14B8A6"),
+        group.addView(makeSettingsRow("👥", Color.parseColor("#14B8A6"),
                 Lang.tr("Invite Friends & Share", "दोस्तों को बुलाएँ और शेयर करें"),
                 Lang.tr("Contacts picker, WhatsApp, SMS & Tor link", "कॉन्टैक्ट पिकर, WhatsApp, SMS और Tor लिंक"),
                 this::showInviteShareSheet));
         addListDivider(group, 66);
 
-        group.addView(makeSettingsRow("ℹ", Color.parseColor("#EF4444"),
+        group.addView(makeSettingsRow("🛡", Color.parseColor("#EF4444"),
                 Lang.tr("Help, Legal & Reset", "मदद, नियम और रीसेट"),
                 Lang.tr("Privacy Policy, Terms & Panic Wipe", "प्राइवेसी पॉलिसी, नियम और पैनिक वाइप"),
                 this::showLegalAndResetSheet));
@@ -1144,7 +1173,7 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         addSpacer(linearLayout, 18);
 
         TextView ver = new TextView(this);
-        ver.setText("DoomChat v2.17.0  •  Zero Central Servers");
+        ver.setText("DoomChat v2.18.0  •  Zero Central Servers");
         ver.setTextColor(this.theme.textSecondary);
         ver.setTextSize(11.5f);
         ver.setGravity(17);
@@ -1599,7 +1628,7 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         sb.append("Join me on DoomChat — private chat with zero servers, zero ads, and offline mesh + online P2P!\n\n");
         sb.append("1. Download latest APK & Tor Kit:\n").append(RELEASE_URL).append("\n\n");
         sb.append("2. Quick Setup:\n");
-        sb.append("• Install DoomChat-v2.17.0.apk (works offline instantly via Bluetooth & Wi-Fi LAN).\n");
+        sb.append("• Install DoomChat-v2.18.0.apk (works offline instantly via Bluetooth & Wi-Fi LAN).\n");
         sb.append("• For long-range online P2P: install Termux + unzip DoomChat-Termux-Tor-Kit.zip and run 'doomchat'.\n");
         if (includeOneTimeTor) {
             String oneTime = this.app.router.buildMyOnionInvite(86_400_000L, true, "Contact invite (24h)");
