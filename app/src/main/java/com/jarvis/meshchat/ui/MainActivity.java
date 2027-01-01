@@ -31,6 +31,7 @@ import com.jarvis.meshchat.MeshApp;
 import com.jarvis.meshchat.R;
 import com.jarvis.meshchat.call.WalkieTalkieEngine;
 import com.jarvis.meshchat.data.MeshDatabase;
+import com.jarvis.meshchat.data.PrefsManager;
 import com.jarvis.meshchat.mesh.MeshRouter;
 import com.jarvis.meshchat.mesh.MeshService;
 import com.jarvis.meshchat.mesh.TorMeshTransport;
@@ -48,6 +49,8 @@ import java.util.List;
 public class MainActivity extends Activity implements MeshRouter.MeshListener {
     private static final int REQ_PERMS = 2001;
     private static final int REQ_PICK_CONTACT = 2004;
+    private static final int REQ_PICK_SOS_CONTACT = 2005;
+    private static final int REQ_SOS_LOCATION = 2006;
     private static final int REQ_PTT_AUDIO = 2003;
     private static final int REQ_RINGTONE = 2002;
     private static final String RELEASE_URL = "https://github.com/kingshubh7/doomchat/releases/latest";
@@ -313,6 +316,10 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
 
     /* JADX INFO: renamed from: lambda$buildShell$1$com-jarvis-meshchat-ui-MainActivity, reason: not valid java name */
     /* synthetic */ void m204lambda$buildShell$1$comjarvismeshchatuiMainActivity(View view) {
+        if (this.app.router.isSosActive()) {
+            showActiveSosSheet();
+            return;
+        }
         this.app.router.sendHelloBeacon();
         MeshService.refreshTransports(this);
         Toast.makeText(this, "Mesh beacon sent & scanning refreshed!", 0).show();
@@ -1160,6 +1167,17 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
                 this::showOnlineP2pSettingsSheet));
         addListDivider(group, 66);
 
+        int tpCount = this.app.prefs.getTrustedSosPeers().size();
+        int phCount = this.app.prefs.getTrustedSosPhones().size();
+        String helpNum = this.app.prefs.getSosEmergencyNumber();
+        group.addView(makeSettingsRow("🆘", this.theme.sos,
+                Lang.tr("Emergency SOS Circle", "आपातकालीन SOS सर्कल"),
+                tpCount + Lang.tr(" peers", " पीयर्स") + " • " + phCount + Lang.tr(" SMS", " SMS")
+                        + " • " + (this.app.prefs.isSosShareLocationEnabled() ? "GPS ON" : "GPS OFF")
+                        + " • " + helpNum,
+                this::showSosCircleSettingsSheet));
+        addListDivider(group, 66);
+
         group.addView(makeSettingsRow("📡", Color.parseColor("#F59E0B"),
                 Lang.tr("Mesh & Notifications", "मेश और नोटिफ़िकेशन"),
                 (this.app.prefs.isBleEnabled() ? "BLE" : "BLE off") + " • " + (this.app.prefs.isLanEnabled() ? "LAN" : "LAN off") + " • TTL " + this.app.prefs.getDefaultTtl(),
@@ -1181,7 +1199,7 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         addSpacer(linearLayout, 18);
 
         TextView ver = new TextView(this);
-        ver.setText("DoomChat v2.19.0  •  Zero Central Servers");
+        ver.setText("DoomChat v2.20.0  •  Zero Central Servers");
         ver.setTextColor(this.theme.textSecondary);
         ver.setTextSize(11.5f);
         ver.setGravity(17);
@@ -1636,7 +1654,7 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         sb.append("Join me on DoomChat — private chat with zero servers, zero ads, and offline mesh + online P2P!\n\n");
         sb.append("1. Download latest APK & Tor Kit:\n").append(RELEASE_URL).append("\n\n");
         sb.append("2. Quick Setup:\n");
-        sb.append("• Install DoomChat-v2.19.0.apk (works offline instantly via Bluetooth & Wi-Fi LAN).\n");
+        sb.append("• Install DoomChat-v2.20.0.apk (works offline instantly via Bluetooth & Wi-Fi LAN).\n");
         sb.append("• For long-range online P2P: install Termux + unzip DoomChat-Termux-Tor-Kit.zip and run 'doomchat'.\n");
         if (includeOneTimeTor) {
             String oneTime = this.app.router.buildMyOnionInvite(86_400_000L, true, "Contact invite (24h)");
@@ -1901,30 +1919,472 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
     }
 
     private void showSosDialog() {
-        LinearLayout linearLayout = new LinearLayout(this);
-        linearLayout.setOrientation(1);
-        TextView textView = new TextView(this);
-        textView.setText(Lang.tr("This high-priority emergency alert bypasses all privacy locks and relays up to 10 hops (target: 15+ nearest DoomChat phones) with an alarm notification.", "यह आपातकालीन अलर्ट सभी प्राइवेसी लॉक को पार करके अधिकतम 10 हॉप्स तक (लक्ष्य: 15+ नज़दीकी DoomChat फोन) अलार्म के साथ भेजा जाएगा।"));
-        textView.setTextColor(this.theme.textSecondary);
-        textView.setTextSize(13.0f);
-        textView.setLineSpacing(0.0f, 1.3f);
-        textView.setPadding(0, 0, 0, UiUtils.dp(this, 12.0f));
-        linearLayout.addView(textView);
-        final EditText editTextMakeThemedField = makeThemedField(Lang.tr("Optional message (e.g. Need help near Gate 2)", "वैकल्पिक संदेश (जैसे गेट 2 पर मदद चाहिए)"), null);
-        linearLayout.addView(editTextMakeThemedField);
-        ModernSheet.showCustomSheet(this, this.theme, Lang.tr("🆘 Broadcast Emergency SOS", "🆘 आपातकालीन SOS भेजें"), linearLayout, Lang.tr("SEND SOS", "SOS भेजें"), this.theme.sos, -1, new Runnable() { // from class: com.jarvis.meshchat.ui.MainActivity.33
-            @Override // java.lang.Runnable
-            public final void run() {
-                MainActivity.this.m230lambda$showSosDialog$50$comjarvismeshchatuiMainActivity(editTextMakeThemedField);
-            }
-        });
+        if (this.app.router.isSosActive()) {
+            showActiveSosSheet();
+            return;
+        }
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(1);
+
+        int tpCount = this.app.prefs.getTrustedSosPeers().size();
+        int phCount = this.app.prefs.getTrustedSosPhones().size();
+        boolean gpsPref = this.app.prefs.isSosShareLocationEnabled();
+        boolean hasLocPerm = checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == 0
+                || checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION") == 0;
+        String helpNum = this.app.prefs.getSosEmergencyNumber();
+
+        TextView summary = new TextView(this);
+        summary.setText(Lang.tr(
+                "Step 1 of 2 — Review Alert Details:\n"
+                        + "• Nearby Mesh: 15+ phones (TTL 10 • BLE + LAN + Tor)\n"
+                        + "• Trusted DoomChat Peers: " + tpCount + " (priority direct + online Tor)\n"
+                        + "• Trusted SMS Numbers: " + phCount + " (quick SMS after send)\n"
+                        + "• Live GPS Location: " + (gpsPref ? (hasLocPerm ? "ON (auto-tracks up to 15 min)" : "Permission needed") : "OFF") + "\n"
+                        + "• Helpline Dialer Ready: " + helpNum + " & 1091",
+                "चरण 1/2 — अलर्ट विवरण जाँचें:\n"
+                        + "• नज़दीकी मेश: 15+ फोन (TTL 10 • BLE + LAN + Tor)\n"
+                        + "• ट्रस्टेड DoomChat पीयर्स: " + tpCount + " (सीधा + ऑनलाइन Tor अलर्ट)\n"
+                        + "• ट्रस्टेड SMS नंबर: " + phCount + " (भेजने के बाद वन-टैप SMS)\n"
+                        + "• लाइव GPS लोकेशन: " + (gpsPref ? (hasLocPerm ? "चालू (15 मिनट तक ट्रैक)" : "परमिशन ज़रूरी है") : "बंद") + "\n"
+                        + "• हेल्पलाइन डायलर: " + helpNum + " और 1091"));
+        summary.setTextColor(this.theme.textSecondary);
+        summary.setTextSize(12.5f);
+        summary.setLineSpacing(0.0f, 1.32f);
+        summary.setPadding(UiUtils.dp(this, 12.0f), UiUtils.dp(this, 10.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 10.0f));
+        summary.setBackground(UiUtils.roundRect(this.theme.card, 12.0f, this));
+        body.addView(summary);
+        addSpacer(body, 10);
+
+        final EditText noteField = makeThemedField(Lang.tr("Optional message (e.g. Need help near Gate 2)", "वैकल्पिक संदेश (जैसे गेट 2 पर मदद चाहिए)"), null);
+        body.addView(noteField);
+        addSpacer(body, 8);
+
+        Button manageBtn = styledButton(
+                Lang.tr("Manage Trusted SOS Circle (" + (tpCount + phCount) + ")", "ट्रस्टेड SOS सर्कल सेट करें (" + (tpCount + phCount) + ")"),
+                this.theme.card, this.theme.textPrimary);
+        manageBtn.setOnClickListener(v -> showSosCircleSettingsSheet());
+        body.addView(manageBtn);
+
+        ModernSheet.showCustomSheet(this, this.theme,
+                Lang.tr("🆘 Emergency SOS (Step 1/2)", "🆘 आपातकालीन SOS (चरण 1/2)"),
+                body,
+                Lang.tr("REVIEW & CONFIRM  →", "कन्फ़र्म करने के लिए आगे बढ़ें  →"),
+                this.theme.sos, -1,
+                () -> showSosConfirmSheet(noteField.getText().toString()));
     }
 
-    /* JADX INFO: renamed from: lambda$showSosDialog$50$com-jarvis-meshchat-ui-MainActivity, reason: not valid java name */
-    /* synthetic */ void m230lambda$showSosDialog$50$comjarvismeshchatuiMainActivity(EditText editText) {
-        this.app.router.sendSos(editText.getText().toString());
-        Toast.makeText(this, Lang.tr("Emergency SOS broadcasted! (TTL 10 • targeting 15+ peers)", "आपातकालीन SOS भेजा गया! (TTL 10 • लक्ष्य 15+ फोन)"), 1).show();
-        m172lambda$buildChatsTab$8$comjarvismeshchatuiMainActivity("nearby", Lang.tr("Nearby Broadcast", "आस-पास ब्रॉडकास्ट"));
+    private void showSosConfirmSheet(final String noteText) {
+        int tpCount = this.app.prefs.getTrustedSosPeers().size();
+        boolean gpsOn = this.app.prefs.isSosShareLocationEnabled();
+        String msgPreview = (noteText == null || noteText.trim().isEmpty())
+                ? Lang.tr("EMERGENCY SOS! Need help right now.", "आपातकालीन SOS! अभी मदद चाहिए।")
+                : noteText.trim();
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(1);
+        TextView warn = new TextView(this);
+        warn.setText(Lang.tr(
+                "Please confirm this is a real emergency.\n\n"
+                        + "Message: \"" + msgPreview + "\"\n"
+                        + "Will immediately alert:\n"
+                        + "• 15+ nearby DoomChat phones (loud alarm, bypasses locks & blocks)\n"
+                        + "• " + tpCount + " trusted DoomChat peer(s) (direct + Tor online)"
+                        + (gpsOn ? "\n• Live GPS coordinates & tracking updates (15 min)" : ""),
+                "कृपया पुष्टि करें कि यह वास्तविक आपात स्थिति है।\n\n"
+                        + "संदेश: \"" + msgPreview + "\"\n"
+                        + "तुरंत अलर्ट भेजा जाएगा:\n"
+                        + "• 15+ नज़दीकी DoomChat फोन (अलार्म के साथ, लॉक/ब्लॉक पार)\n"
+                        + "• " + tpCount + " ट्रस्टेड DoomChat पीयर्स (डायरेक्ट + Tor ऑनलाइन)"
+                        + (gpsOn ? "\n• लाइव GPS लोकेशन और ट्रैकिंग अपडेट्स (15 मिनट)" : "")));
+        warn.setTextColor(this.theme.textPrimary);
+        warn.setTextSize(13.5f);
+        warn.setLineSpacing(0.0f, 1.35f);
+        warn.setPadding(UiUtils.dp(this, 14.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 14.0f), UiUtils.dp(this, 12.0f));
+        warn.setBackground(UiUtils.roundRectStroke(adjustAlpha(this.theme.sos, 0.14f), this.theme.sos, 1.5f, 12.0f, this));
+        body.addView(warn);
+
+        ModernSheet.showCustomSheet(this, this.theme,
+                Lang.tr("⚠ Confirm Emergency SOS?", "⚠ SOS भेजने की पुष्टि करें?"),
+                body,
+                Lang.tr("CONFIRM & SEND SOS", "पुष्टि करें और SOS भेजें"),
+                this.theme.sos, -1,
+                () -> {
+                    this.app.router.sendSos(noteText);
+                    Toast.makeText(this, Lang.tr("Emergency SOS sent! Live tracking active.", "SOS भेजा गया! लाइव ट्रैकिंग चालू है।"), 1).show();
+                    showActiveSosSheet();
+                });
+    }
+
+    private void showActiveSosSheet() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(1);
+        final android.app.Dialog[] ref = new android.app.Dialog[1];
+
+        int reach = this.app.router.getActiveSosReachCount();
+        int trustedSent = this.app.router.getActiveSosTrustedSentCount();
+        String coords = this.app.router.getActiveSosCoords();
+        String helpNum = this.app.prefs.getSosEmergencyNumber();
+        List<PrefsManager.TrustedSosPhone> phones = this.app.prefs.getTrustedSosPhones();
+
+        TextView statusCard = new TextView(this);
+        statusCard.setText(Lang.tr(
+                "SOS Broadcast Active\n"
+                        + "• Nearby mesh reach (ACKs): " + reach + " / 15+ peers\n"
+                        + "• Trusted DoomChat peers alerted: " + trustedSent + "\n"
+                        + "• Live GPS: " + (coords.isEmpty() ? "Waiting for GPS / disabled" : coords) + "\n"
+                        + "• Live tracking auto-updates trusted peers for 15 min",
+                "SOS अलर्ट सक्रिय है\n"
+                        + "• नज़दीकी मेश रीच (ACKs): " + reach + " / 15+ फोन\n"
+                        + "• ट्रस्टेड DoomChat पीयर्स को भेजा गया: " + trustedSent + "\n"
+                        + "• लाइव GPS: " + (coords.isEmpty() ? "GPS की प्रतीक्षा / बंद" : coords) + "\n"
+                        + "• लाइव ट्रैकिंग 15 मिनट तक ट्रस्टेड पीयर्स को अपडेट भेजती है"));
+        statusCard.setTextColor(this.theme.textPrimary);
+        statusCard.setTextSize(13.0f);
+        statusCard.setLineSpacing(0.0f, 1.35f);
+        statusCard.setPadding(UiUtils.dp(this, 14.0f), UiUtils.dp(this, 12.0f), UiUtils.dp(this, 14.0f), UiUtils.dp(this, 12.0f));
+        statusCard.setBackground(UiUtils.roundRectStroke(adjustAlpha(this.theme.sos, 0.14f), this.theme.sos, 1.5f, 12.0f, this));
+        body.addView(statusCard);
+        addSpacer(body, 10);
+
+        Button callMainBtn = styledButton(
+                Lang.tr("🚓 Call " + helpNum + " (Police / Emergency)", "🚓 कॉल करें " + helpNum + " (पुलिस / इमरजेंसी)"),
+                this.theme.sos, -1);
+        callMainBtn.setOnClickListener(v -> dialEmergencyNumber(helpNum));
+        body.addView(callMainBtn);
+        addSpacer(body, 8);
+
+        if (!"1091".equals(helpNum)) {
+            Button callWomenBtn = styledButton(
+                    Lang.tr("👩 Call 1091 (Women's Helpline)", "👩 कॉल करें 1091 (महिला हेल्पलाइन)"),
+                    Color.parseColor("#EC4899"), -1);
+            callWomenBtn.setOnClickListener(v -> dialEmergencyNumber("1091"));
+            body.addView(callWomenBtn);
+            addSpacer(body, 8);
+        }
+
+        Button smsBtn = styledButton(
+                Lang.tr("💬 SMS Trusted Circle (" + phones.size() + ") with GPS", "💬 ट्रस्टेड सर्कल को SMS (" + phones.size() + ") + GPS"),
+                Color.parseColor("#0D9488"), -1);
+        smsBtn.setOnClickListener(v -> launchTrustedSosSms(phones));
+        body.addView(smsBtn);
+        addSpacer(body, 8);
+
+        Button shareBtn = styledButton(
+                Lang.tr("📤 Share SOS + Location Link", "📤 SOS + लोकेशन लिंक शेयर करें"),
+                Color.parseColor("#2563EB"), -1);
+        shareBtn.setOnClickListener(v -> {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_TEXT, this.app.router.getActiveSosShareText());
+            try {
+                startActivity(Intent.createChooser(send, Lang.tr("Share SOS Alert", "SOS अलर्ट शेयर करें")));
+            } catch (Exception ignored) {
+            }
+        });
+        body.addView(shareBtn);
+        addSpacer(body, 8);
+
+        Button openNearbyBtn = styledButton(
+                Lang.tr("Open Nearby Broadcast Chat", "आस-पास ब्रॉडकास्ट चैट खोलें"),
+                this.theme.card, this.theme.textPrimary);
+        openNearbyBtn.setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
+            m172lambda$buildChatsTab$8$comjarvismeshchatuiMainActivity("nearby", Lang.tr("Nearby Broadcast", "आस-पास ब्रॉडकास्ट"));
+        });
+        body.addView(openNearbyBtn);
+        addSpacer(body, 8);
+
+        Button stopBtn = styledButton(
+                Lang.tr("✅ I'm Safe — Stop SOS & Tracking", "✅ मैं सुरक्षित हूँ — SOS बंद करें"),
+                this.theme.online, -1);
+        stopBtn.setOnClickListener(v -> {
+            this.app.router.stopActiveSos();
+            Toast.makeText(this, Lang.tr("SOS ended. Safe message sent to trusted peers.", "SOS बंद हो गया। सुरक्षित होने का संदेश भेजा गया।"), 1).show();
+            if (ref[0] != null) ref[0].dismiss();
+        });
+        body.addView(stopBtn);
+        addSpacer(body, 8);
+
+        TextView note = new TextView(this);
+        note.setText(Lang.tr(
+                "Note: Helpline opens your phone dialer & SMS opens pre-filled Messages — no silent background call or restricted SMS permissions.",
+                "नोट: हेल्पलाइन सीधे फ़ोन डायलर और SMS पहले से भरे मैसेज ऐप को खोलता है (बिना छिपी कॉल या प्रतिबंधित SMS परमिशन के)।"));
+        note.setTextColor(this.theme.textSecondary);
+        note.setTextSize(11.0f);
+        note.setLineSpacing(0.0f, 1.25f);
+        body.addView(note);
+
+        ref[0] = showSettingsSheet(Lang.tr("🆘 Active Emergency SOS", "🆘 सक्रिय आपातकालीन SOS"), body);
+    }
+
+    private void dialEmergencyNumber(String num) {
+        try {
+            Intent dial = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + num));
+            startActivity(dial);
+        } catch (Exception e) {
+            Toast.makeText(this, "Cannot open dialer for " + num, 0).show();
+        }
+    }
+
+    private void launchTrustedSosSms(List<PrefsManager.TrustedSosPhone> phones) {
+        String text = this.app.router.getActiveSosShareText();
+        if (phones == null || phones.isEmpty()) {
+            Intent sms = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"));
+            sms.putExtra("sms_body", text);
+            try {
+                startActivity(sms);
+            } catch (Exception e) {
+                Toast.makeText(this, Lang.tr("No SMS app found", "SMS ऐप नहीं मिला"), 0).show();
+            }
+            return;
+        }
+        StringBuilder nums = new StringBuilder();
+        for (int i = 0; i < phones.size(); i++) {
+            if (i > 0) nums.append(";");
+            nums.append(phones.get(i).phone);
+        }
+        try {
+            Intent sms = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + nums.toString()));
+            sms.putExtra("sms_body", text);
+            startActivity(sms);
+        } catch (Exception e) {
+            Toast.makeText(this, Lang.tr("Cannot open SMS app", "SMS ऐप नहीं खुला"), 0).show();
+        }
+    }
+
+    private void showSosCircleSettingsSheet() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(1);
+        final android.app.Dialog[] ref = new android.app.Dialog[1];
+
+        LinearLayout optCard = makeCard();
+        addToggleRow(optCard,
+                Lang.tr("Attach & Track Live GPS", "लाइव GPS लोकेशन जोड़ें"),
+                Lang.tr("Send live map link during SOS (up to 15 min)", "SOS के दौरान लाइव मैप लिंक भेजें (15 मिनट)"),
+                this.app.prefs.isSosShareLocationEnabled(),
+                enabled -> {
+                    this.app.prefs.setSosShareLocationEnabled(enabled);
+                    if (enabled && checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") != 0) {
+                        requestPermissions(new String[]{"android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"}, REQ_SOS_LOCATION);
+                    }
+                    if (this.currentTab == TAB_SETTINGS) renderTab(TAB_SETTINGS);
+                });
+        body.addView(optCard);
+        addSpacer(body, 10);
+
+        // Trusted DoomChat Peers
+        List<PrefsManager.TrustedSosPeer> peers = this.app.prefs.getTrustedSosPeers();
+        TextView pHdr = new TextView(this);
+        pHdr.setText(Lang.tr("TRUSTED DOOMCHAT PEERS (" + peers.size() + "/" + PrefsManager.MAX_TRUSTED_SOS_ITEMS + ")",
+                "ट्रस्टेड DoomChat पीयर्स (" + peers.size() + "/" + PrefsManager.MAX_TRUSTED_SOS_ITEMS + ")"));
+        pHdr.setTextColor(this.theme.textSecondary);
+        pHdr.setTextSize(11.5f);
+        pHdr.setTypeface(null, 1);
+        body.addView(pHdr);
+        addSpacer(body, 4);
+
+        LinearLayout pCard = makeCard();
+        if (peers.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(Lang.tr("No trusted peers yet. Add up to 5 friends (recommended: 3) to receive direct online + offline SOS alerts.",
+                    "अभी कोई ट्रस्टेड पीयर नहीं जुड़ा है। डायरेक्ट ऑनलाइन + ऑफ़लाइन SOS के लिए 3–5 दोस्त जोड़ें।"));
+            empty.setTextColor(this.theme.textSecondary);
+            empty.setTextSize(12.0f);
+            empty.setPadding(UiUtils.dp(this, 6.0f), UiUtils.dp(this, 6.0f), UiUtils.dp(this, 6.0f), UiUtils.dp(this, 6.0f));
+            pCard.addView(empty);
+        } else {
+            for (PrefsManager.TrustedSosPeer tp : peers) {
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(0);
+                row.setGravity(16);
+                row.setPadding(UiUtils.dp(this, 6.0f), UiUtils.dp(this, 8.0f), UiUtils.dp(this, 4.0f), UiUtils.dp(this, 8.0f));
+                TextView tv = new TextView(this);
+                tv.setText("⭐ " + tp.name + "  (" + tp.nodeId + ")");
+                tv.setTextColor(this.theme.textPrimary);
+                tv.setTextSize(13.5f);
+                tv.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
+                row.addView(tv);
+                Button rm = styledButton(Lang.tr("Remove", "हटाएं"), adjustAlpha(this.theme.sos, 0.18f), this.theme.sos);
+                rm.setPadding(UiUtils.dp(this, 10.0f), UiUtils.dp(this, 4.0f), UiUtils.dp(this, 10.0f), UiUtils.dp(this, 4.0f));
+                rm.setOnClickListener(v -> {
+                    this.app.prefs.removeTrustedSosPeer(tp.nodeId);
+                    if (ref[0] != null) ref[0].dismiss();
+                    if (this.currentTab == TAB_SETTINGS) renderTab(TAB_SETTINGS);
+                    showSosCircleSettingsSheet();
+                });
+                row.addView(rm);
+                pCard.addView(row);
+            }
+        }
+        body.addView(pCard);
+        addSpacer(body, 6);
+        Button addPeerBtn = styledButton(Lang.tr("+ Add Trusted DoomChat Peer", "+ ट्रस्टेड DoomChat पीयर जोड़ें"), this.theme.accent, this.theme.accentText);
+        addPeerBtn.setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
+            showPickTrustedSosPeerDialog();
+        });
+        body.addView(addPeerBtn);
+        addSpacer(body, 14);
+
+        // Trusted Phone Numbers (for zero-permission SMS fallback)
+        List<PrefsManager.TrustedSosPhone> phones = this.app.prefs.getTrustedSosPhones();
+        TextView phHdr = new TextView(this);
+        phHdr.setText(Lang.tr("TRUSTED SMS NUMBERS (" + phones.size() + "/" + PrefsManager.MAX_TRUSTED_SOS_ITEMS + ")",
+                "ट्रस्टेड SMS नंबर (" + phones.size() + "/" + PrefsManager.MAX_TRUSTED_SOS_ITEMS + ")"));
+        phHdr.setTextColor(this.theme.textSecondary);
+        phHdr.setTextSize(11.5f);
+        phHdr.setTypeface(null, 1);
+        body.addView(phHdr);
+        addSpacer(body, 4);
+
+        LinearLayout phCard = makeCard();
+        if (phones.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(Lang.tr("No phone numbers added. Pick contacts without granting Contacts permission for instant SOS SMS with GPS link.",
+                    "कोई फ़ोन नंबर नहीं जुड़ा है। बिना Contacts परमिशन के सुरक्षित SMS अलर्ट के लिए नंबर जोड़ें।"));
+            empty.setTextColor(this.theme.textSecondary);
+            empty.setTextSize(12.0f);
+            empty.setPadding(UiUtils.dp(this, 6.0f), UiUtils.dp(this, 6.0f), UiUtils.dp(this, 6.0f), UiUtils.dp(this, 6.0f));
+            phCard.addView(empty);
+        } else {
+            for (PrefsManager.TrustedSosPhone tp : phones) {
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(0);
+                row.setGravity(16);
+                row.setPadding(UiUtils.dp(this, 6.0f), UiUtils.dp(this, 8.0f), UiUtils.dp(this, 4.0f), UiUtils.dp(this, 8.0f));
+                TextView tv = new TextView(this);
+                tv.setText("📱 " + tp.name + "  •  " + tp.phone);
+                tv.setTextColor(this.theme.textPrimary);
+                tv.setTextSize(13.0f);
+                tv.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
+                row.addView(tv);
+                Button rm = styledButton(Lang.tr("Remove", "हटाएं"), adjustAlpha(this.theme.sos, 0.18f), this.theme.sos);
+                rm.setPadding(UiUtils.dp(this, 10.0f), UiUtils.dp(this, 4.0f), UiUtils.dp(this, 10.0f), UiUtils.dp(this, 4.0f));
+                rm.setOnClickListener(v -> {
+                    this.app.prefs.removeTrustedSosPhone(tp.phone);
+                    if (ref[0] != null) ref[0].dismiss();
+                    if (this.currentTab == TAB_SETTINGS) renderTab(TAB_SETTINGS);
+                    showSosCircleSettingsSheet();
+                });
+                row.addView(rm);
+                phCard.addView(row);
+            }
+        }
+        body.addView(phCard);
+        addSpacer(body, 6);
+        LinearLayout phBtns = new LinearLayout(this);
+        phBtns.setOrientation(0);
+        Button pickPhBtn = styledButton(Lang.tr("Pick Contact", "कॉन्टैक्ट चुनें"), this.theme.card, this.theme.textPrimary);
+        pickPhBtn.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
+        pickPhBtn.setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
+            try {
+                startActivityForResult(new Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI), REQ_PICK_SOS_CONTACT);
+            } catch (Exception e) {
+                showAddSosPhoneDialog(null, null);
+            }
+        });
+        phBtns.addView(pickPhBtn);
+        phBtns.addView(new View(this), new LinearLayout.LayoutParams(UiUtils.dp(this, 8.0f), 1));
+        Button manPhBtn = styledButton(Lang.tr("+ Add Number", "+ नंबर लिखें"), this.theme.card, this.theme.textPrimary);
+        manPhBtn.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
+        manPhBtn.setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
+            showAddSosPhoneDialog(null, null);
+        });
+        phBtns.addView(manPhBtn);
+        body.addView(phBtns);
+        addSpacer(body, 14);
+
+        String helpNum = this.app.prefs.getSosEmergencyNumber();
+        Button helpBtn = styledButton(
+                Lang.tr("Emergency Helpline: " + helpNum + " (Tap to change)", "इमरजेंसी हेल्पलाइन: " + helpNum + " (बदलने के लिए दबाएं)"),
+                this.theme.card, this.theme.textPrimary);
+        helpBtn.setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
+            showHelplinePickerDialog();
+        });
+        body.addView(helpBtn);
+        addSpacer(body, 10);
+
+        TextView disc = new TextView(this);
+        disc.setText(Lang.tr(
+                "Safety Note: Third-party apps cannot auto-dispatch directly to police servers without official govt integration. Calling 112/1091 opens your dialer directly, and SMS opens pre-filled Messages with your GPS link (no restricted permissions).",
+                "सुरक्षा नोट: कोई भी थर्ड-पार्टी ऐप सरकारी API के बिना सीधे पुलिस सर्वर पर ऑटो-अलर्ट नहीं भेज सकता। 112/1091 बटन आपका डायलर खोलता है और SMS पहले से भरा मैसेज ऐप (बिना प्रतिबंधित परमिशन के)।"));
+        disc.setTextColor(this.theme.textSecondary);
+        disc.setTextSize(11.0f);
+        disc.setLineSpacing(0.0f, 1.25f);
+        body.addView(disc);
+
+        ref[0] = showSettingsSheet(Lang.tr("🆘 Emergency SOS Circle", "🆘 आपातकालीन SOS सर्कल"), body);
+    }
+
+    private void showPickTrustedSosPeerDialog() {
+        List<Peer> peers = this.app.router.getPeersList();
+        if (peers.isEmpty()) {
+            Toast.makeText(this, Lang.tr("No DoomChat peers found yet — add a peer via Mesh or Tor invite first.", "अभी कोई DoomChat पीयर नहीं मिला — पहले मेश या Tor इनवाइट से जोड़ें।"), 1).show();
+            showSosCircleSettingsSheet();
+            return;
+        }
+        String[] labels = new String[peers.size()];
+        for (int i = 0; i < peers.size(); i++) {
+            Peer p = peers.get(i);
+            String nm = (p.nickname == null || p.nickname.isEmpty()) ? p.nodeId : p.nickname;
+            String tag = this.app.prefs.isTrustedSosPeer(p.nodeId) ? "  ✓" : "";
+            labels[i] = nm + " (" + p.nodeId + ")" + tag;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(Lang.tr("Select Trusted SOS Peer", "ट्रस्टेड SOS पीयर चुनें"))
+                .setItems(labels, (d, idx) -> {
+                    Peer sel = peers.get(idx);
+                    String nm = (sel.nickname == null || sel.nickname.isEmpty()) ? sel.nodeId : sel.nickname;
+                    boolean ok = this.app.prefs.addTrustedSosPeer(sel.nodeId, nm);
+                    Toast.makeText(this, ok
+                            ? Lang.tr(nm + " added to SOS Circle!", nm + " को SOS सर्कल में जोड़ा गया!")
+                            : Lang.tr("Max 5 trusted peers allowed.", "अधिकतम 5 ट्रस्टेड पीयर्स ही जुड़ सकते हैं।"), 0).show();
+                    if (this.currentTab == TAB_SETTINGS) renderTab(TAB_SETTINGS);
+                    showSosCircleSettingsSheet();
+                })
+                .setNegativeButton(Lang.tr("Cancel", "रद्द करें"), (d, w) -> showSosCircleSettingsSheet())
+                .show();
+    }
+
+    private void showAddSosPhoneDialog(String prefillName, String prefillPhone) {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(1);
+        final EditText nameF = makeThemedField(Lang.tr("Name (e.g. Mom, Sister)", "नाम (जैसे माँ, बहन)"), prefillName);
+        final EditText phoneF = makeThemedField(Lang.tr("Phone number", "फ़ोन नंबर"), prefillPhone);
+        phoneF.setInputType(3); // PHONE
+        body.addView(nameF);
+        addSpacer(body, 8);
+        body.addView(phoneF);
+        ModernSheet.showCustomSheet(this, this.theme,
+                Lang.tr("Add Trusted SMS Number", "ट्रस्टेड SMS नंबर जोड़ें"),
+                body,
+                Lang.tr("Save", "सेव करें"),
+                this.theme.accent, this.theme.accentText,
+                () -> {
+                    boolean ok = this.app.prefs.addTrustedSosPhone(nameF.getText().toString(), phoneF.getText().toString());
+                    Toast.makeText(this, ok
+                            ? Lang.tr("Trusted number saved!", "ट्रस्टेड नंबर सेव हो गया!")
+                            : Lang.tr("Enter valid phone number (max 5).", "सही फ़ोन नंबर डालें (अधिकतम 5)।"), 0).show();
+                    if (this.currentTab == TAB_SETTINGS) renderTab(TAB_SETTINGS);
+                    showSosCircleSettingsSheet();
+                });
+    }
+
+    private void showHelplinePickerDialog() {
+        final String[] opts = {"112 — India Emergency (Police/All-in-One)", "1091 — Women's Helpline", "100 — Police"};
+        final String[] vals = {"112", "1091", "100"};
+        new AlertDialog.Builder(this)
+                .setTitle(Lang.tr("Select Emergency Helpline", "इमरजेंसी हेल्पलाइन चुनें"))
+                .setItems(opts, (d, idx) -> {
+                    this.app.prefs.setSosEmergencyNumber(vals[idx]);
+                    if (this.currentTab == TAB_SETTINGS) renderTab(TAB_SETTINGS);
+                    showSosCircleSettingsSheet();
+                })
+                .setNegativeButton(Lang.tr("Cancel", "रद्द करें"), (d, w) -> showSosCircleSettingsSheet())
+                .show();
     }
 
     private void showNicknameDialog() {
@@ -2129,7 +2589,25 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
             Toast.makeText(this, uri == null ? "Notifications set to Silent" : "Custom notification tone updated!", 0).show();
         } else if (i == REQ_PICK_CONTACT && i2 == -1 && intent != null && intent.getData() != null) {
             handlePickedContact(intent.getData());
+        } else if (i == REQ_PICK_SOS_CONTACT && i2 == -1 && intent != null && intent.getData() != null) {
+            handlePickedSosContact(intent.getData());
         }
+    }
+
+    private void handlePickedSosContact(Uri contactUri) {
+        String name = null;
+        String phone = null;
+        try (Cursor c = getContentResolver().query(
+                contactUri,
+                new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER},
+                null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                name = c.getString(0);
+                phone = c.getString(1);
+            }
+        } catch (Exception ignored) {
+        }
+        showAddSosPhoneDialog(name, phone);
     }
 
     private void addListDivider(LinearLayout parent, int leftIndentDp) {
@@ -2823,6 +3301,12 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
 
     @Override // com.jarvis.meshchat.mesh.MeshRouter.MeshListener
     public void onStatusChanged(String str) {
+        if (this.app.router.isSosActive()) {
+            int reach = this.app.router.getActiveSosReachCount();
+            this.statusPill.setText("🆘 SOS Active (" + reach + "/15+) • Tap for controls");
+            this.statusPill.setTextColor(this.theme.sos);
+            return;
+        }
         int activeSosReachCount = this.app.router.getActiveSosReachCount();
         if (activeSosReachCount > 0) {
             this.statusPill.setText("🆘 SOS reached " + activeSosReachCount + "/15+ peers • " + str);

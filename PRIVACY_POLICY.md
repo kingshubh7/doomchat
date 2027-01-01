@@ -15,12 +15,12 @@ All data created by DoomChat stays **locally inside your phone's private app sto
 
 ## 3. Permissions We Request & Why
 - **Bluetooth / Nearby Devices (`BLUETOOTH_*`):** Peer-to-peer offline mesh discovery and messaging. (`neverForLocation` flag is set on `BLUETOOTH_SCAN`.)
-- **Location (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`):** BLE discovery compatibility on older Android versions and optional GPS pins you explicitly choose to send in chat.
+- **Location (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`):** BLE discovery compatibility on older Android versions, optional GPS pins you send in chat, and optional live GPS location sharing during an active Emergency SOS (up to 15 minutes, sent only to your chosen Trusted SOS Circle & active SOS message).
 - **Notifications (`POST_NOTIFICATIONS`):** Message alerts, SOS alerts, and quiet foreground service status.
 - **Microphone (`RECORD_AUDIO`):** Only when recording voice notes, using Walkie-Talkie (PTT), or placing LAN voice/video calls.
 - **Camera (`CAMERA`):** Only when capturing a photo or placing a LAN video call.
 - **Biometric (`USE_BIOMETRIC`):** Optional fingerprint unlock for hidden Locked Chats.
-- **Contacts Picker (No `READ_CONTACTS` Permission):** DoomChat does **not** declare or request `READ_CONTACTS`. When you tap **Invite from Contacts**, Android's system picker grants one-time access only to the single contact name/number you select so you can open WhatsApp or SMS locally. Nothing is ever uploaded.
+- **Contacts Picker (No `READ_CONTACTS` Permission):** DoomChat does **not** declare or request `READ_CONTACTS`, `SEND_SMS`, or `CALL_PHONE`. When you tap **Invite from Contacts** or add a **Trusted SOS Number**, Android's system picker grants one-time access only to the single contact you select locally. Helpline buttons (`112`/`1091`) open your phone dialer and SOS SMS opens pre-filled Messages — nothing is ever uploaded or dialed silently.
 - **Internet & Local Network (`INTERNET`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`):** Same-Wi-Fi/Hotspot LAN mesh, LAN calls/file sharing, and optional user-configured local SOCKS5/Tor P2P proxy (`127.0.0.1:9050`).
 
 ## 4. Encryption Disclosure

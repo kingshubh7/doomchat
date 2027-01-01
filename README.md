@@ -1,14 +1,14 @@
-# DoomChat (`com.jarvis.meshchat`) — v2.19.0
+# DoomChat (`com.jarvis.meshchat`) — v2.20.0
 
-- **Latest Release:** [`v2.19.0`](https://github.com/kingshubh7/doomchat/releases/latest) (`versionCode 26`, `targetSdk 36` / Android 16, v2+v3 signed APK + validated Play Store `.aab`)
-- **User Manual (PDF):** `DoomChat-v2.19.0-User-Manual.pdf` (attached on every GitHub Release)
+- **Latest Release:** [`v2.20.0`](https://github.com/kingshubh7/doomchat/releases/latest) (`versionCode 27`, `targetSdk 36` / Android 16, v2+v3 signed APK + validated Play Store `.aab`)
+- **User Manual (PDF):** `DoomChat-v2.20.0-User-Manual.pdf` (attached on every GitHub Release)
 - **Original Backup:** `orig/base.apk` (`v2.12.2`, `versionCode 16`)
 - **Privacy Policy:** [PRIVACY_POLICY.md](PRIVACY_POLICY.md) • **Full Audit Report:** [AUDIT_REPORT.md](AUDIT_REPORT.md)
 
 ## Folder Layout
 - `orig/base.apk` — Untouched original backup
-- `DoomChat-v2.19.0.apk` / `DoomChat-v2.19.0.aab` — Latest signed APK & Play Store App Bundle (gitignored; download from [GitHub Releases](https://github.com/kingshubh7/doomchat/releases/latest))
-- `DoomChat-v2.19.0-User-Manual.pdf` — Updated 6-page vector PDF setup & feature manual
+- `DoomChat-v2.20.0.apk` / `DoomChat-v2.20.0.aab` — Latest signed APK & Play Store App Bundle (gitignored; download from [GitHub Releases](https://github.com/kingshubh7/doomchat/releases/latest))
+- `DoomChat-v2.20.0-User-Manual.pdf` — Updated 6-page vector PDF setup & feature manual
 - `doomchat-v214-dev.jks` / `doomchat-dev.jks` — Signing keystores (excluded from Git via `.gitignore`)
 - `app/src/main/java/` — Hardened Java source tree (zero third-party trackers/SDKs)
 - `app/src/main/res/` & `app/src/main/AndroidManifest.xml` — Adaptive icons, network security config, manifest
@@ -48,7 +48,13 @@ All major security, reliability, and performance upgrades have been implemented 
 - **`ShareEngine.java` & `ShareActivity.java`**: 30s socket timeouts, non-negative size & filename sanitization, `AtomicBoolean` transfer lock, debounced peer refresh.
 - **`UiUtils.java`, `RadarView.java`, `NotificationHelper.java`, `MeshService.java`, `MainActivity.java`, `ChatActivity.java`**: Two-pass `inSampleSize` image decoding, cached `SweepGradient`, old channel deletion & collision-free SOS IDs, `WakeLock` renewal, debounced tab refresh + `pttPressed` guard + `onPause()` TX stop, `REQ_PTT_AUDIO` handling, off-UI-thread media/file processing (no double-GZIP), `getLatestMessages()` read receipts, contact-card locked-network check.
 
-## Release History (`v2.14.0` → `v2.19.0`)
+## Release History (`v2.14.0` → `v2.20.0`)
+
+### `v2.20.0` — 2-Step SOS Confirmation, Trusted Circle, Live GPS & Emergency Dialer/SMS
+- **2-Step SOS Confirmation (`MainActivity`):** Prevents accidental pocket taps — Step 1 reviews recipients, optional note, and GPS status (`REVIEW & CONFIRM →`); Step 2 displays a dedicated red confirmation dialog (`CONFIRM & SEND SOS`).
+- **Trusted Emergency SOS Circle (`PrefsManager`, Settings → `Emergency SOS Circle`):** Save up to 5 **Trusted DoomChat Peers** (recommended: 3) and up to 5 **Trusted Phone Numbers** (via zero-permission Contacts Picker or manual entry) — **zero `READ_CONTACTS`, `SEND_SMS`, or `CALL_PHONE` permissions**.
+- **Online + Offline Priority Routing & Live GPS Tracking (`MeshRouter`):** On SOS confirm, broadcasts `TYPE_SOS` (`TTL 10`, target `15+` phones) over **BLE + Wi-Fi LAN + Tor** (including blocked peers), **and** sends direct priority `TYPE_SOS` alerts + Google Maps GPS link to every Trusted DoomChat Peer (via Tor P2P with outbox queueing when offline), plus silent live GPS updates every `45s` / `>= 25m` move for up to `15 minutes` until stopped.
+- **Active SOS Control Panel:** Tap the active red SOS pill anytime for live ACK reach count, coordinates, **one-tap `Call 112` (Police/Emergency) & `Call 1091` (Women's Helpline) dialer** (`ACTION_DIAL`), **one-tap pre-filled SMS to Trusted Circle with GPS link** (`ACTION_SENDTO`), Share SOS, and **`I'm Safe — Stop SOS`**. *(Note: no third-party app can auto-dispatch directly to police servers without official govt integration.)*
 
 ### `v2.19.0` — Brand Logo in App Headers
 - Added the crisp vector **DoomChat** logo badge (`R.drawable.ic_launcher`) beside the **DoomChat** title in the main top bar (visible across **Chats**, **Channels**, **Peers**, and **Settings**) and inside the **DoomChat Share** header (`ShareActivity`).

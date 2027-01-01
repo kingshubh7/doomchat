@@ -24,9 +24,9 @@
   <div class="card">
     <h2>3. Permissions &amp; Encryption Disclosure</h2>
     <ul>
-      <li><strong>Bluetooth / Nearby Devices &amp; Location:</strong> Offline BLE mesh discovery (<code>neverForLocation</code> on <code>BLUETOOTH_SCAN</code>) and optional GPS pins you send.</li>
+      <li><strong>Bluetooth / Nearby Devices &amp; Location:</strong> Offline BLE mesh discovery (<code>neverForLocation</code> on <code>BLUETOOTH_SCAN</code>), optional GPS pins you send, and optional live GPS tracking during an active Emergency SOS (up to 15 min, stopped anytime via <em>I'm Safe</em>).</li>
       <li><strong>Mic / Camera / Biometric / Notifications:</strong> Only for voice notes, calls, Walkie-Talkie, photos, optional Locked Chats, and alerts.</li>
-      <li><strong>Contacts Picker (No <code>READ_CONTACTS</code>):</strong> DoomChat does not request <code>READ_CONTACTS</code>; inviting friends uses Android's one-time system picker locally to launch WhatsApp/SMS.</li>
+      <li><strong>Contacts Picker, Dialer &amp; SMS (No Restricted Permissions):</strong> DoomChat does not declare <code>READ_CONTACTS</code>, <code>SEND_SMS</code>, or <code>CALL_PHONE</code>. Inviting friends or adding Trusted SOS Numbers uses Android's one-time system picker; <code>112</code>/<code>1091</code> opens your dialer and SOS SMS opens pre-filled Messages locally.</li>
       <li><strong>E2EE:</strong> Private DMs and passphrase-locked channels use AES-256-GCM + ECDSA. Optional local Termux Tor P2P (<code>127.0.0.1:9050</code>) adds 3-hop onion transport on top. One-time invite tokens are stored only as SHA-256 hashes locally.</li>
       <li><strong>Local LAN Only:</strong> LAN calls, Walkie-Talkie, and fast file share are currently unencrypted and restricted to your local Wi-Fi/hotspot.</li>
     </ul>

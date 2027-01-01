@@ -1,6 +1,11 @@
 package com.jarvis.meshchat.mesh;
 
+import android.content.Context;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
@@ -83,6 +88,18 @@ public class MeshRouter {
     private final Set<MeshListener> listeners = new CopyOnWriteArraySet<>();
 
     private volatile String activeSosId = null;
+    private volatile long activeSosStartedAt = 0L;
+    private volatile String activeSosBaseText = "";
+    private volatile double lastSosLat = 0.0;
+    private volatile double lastSosLon = 0.0;
+    private volatile float lastSosAcc = 0.0f;
+    private volatile boolean hasSosLocation = false;
+    private volatile long lastSosLocSentAt = 0L;
+    private volatile int activeSosTrustedSentCount = 0;
+    private LocationListener sosLocListener = null;
+    private static final long SOS_LIVE_DURATION_MS = 15 * 60_000L;
+    private static final long SOS_LIVE_INTERVAL_MS = 45_000L;
+    private final Runnable sosExpiryRunnable = this::stopActiveSos;
     private volatile int totalRelayedCount = 0;
 
     private final Runnable nackWatchdog = new Runnable() {
@@ -467,7 +484,12 @@ public class MeshRouter {
         this.lastHelloReply.clear();
         this.sosAckPeers.clear();
         this.sosAckCreatedAt.clear();
+        stopSosLocationTracking();
         this.activeSosId = null;
+        this.activeSosStartedAt = 0L;
+        this.activeSosBaseText = "";
+        this.hasSosLocation = false;
+        this.activeSosTrustedSentCount = 0;
         this.totalRelayedCount = 0;
         notifyPeersChanged();
     }
@@ -504,6 +526,204 @@ public class MeshRouter {
         }
         Set<String> set = this.sosAckPeers.get(id);
         return set == null ? 0 : set.size();
+    }
+
+    public boolean isSosActive() {
+        return this.activeSosId != null;
+    }
+
+    public int getActiveSosTrustedSentCount() {
+        return this.activeSosTrustedSentCount;
+    }
+
+    public boolean hasActiveSosLocation() {
+        return this.hasSosLocation;
+    }
+
+    public String getActiveSosCoords() {
+        if (!this.hasSosLocation) {
+            return "";
+        }
+        return String.format(Locale.US, "%.5f,%.5f", this.lastSosLat, this.lastSosLon);
+    }
+
+    public String getActiveSosMapsUrl() {
+        if (!this.hasSosLocation) {
+            return "";
+        }
+        return "https://maps.google.com/?q=" + String.format(Locale.US, "%.5f,%.5f", this.lastSosLat, this.lastSosLon);
+    }
+
+    public String getActiveSosShareText() {
+        StringBuilder sb = new StringBuilder();
+        sb.append(this.activeSosBaseText.isEmpty() ? "EMERGENCY SOS! I need help right now." : this.activeSosBaseText);
+        if (this.hasSosLocation) {
+            sb.append("\nLocation: ").append(getActiveSosMapsUrl());
+            sb.append(" (").append(getActiveSosCoords()).append(", ±").append(Math.round(this.lastSosAcc)).append("m)");
+        }
+        return sb.toString();
+    }
+
+    public Location getBestLastKnownLocation() {
+        if (app.checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") != 0
+                && app.checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION") != 0) {
+            return null;
+        }
+        try {
+            LocationManager lm = (LocationManager) app.getSystemService(Context.LOCATION_SERVICE);
+            if (lm == null) {
+                return null;
+            }
+            Location best = null;
+            for (String prov : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER}) {
+                try {
+                    Location loc = lm.getLastKnownLocation(prov);
+                    if (loc != null && (best == null || loc.getTime() > best.getTime())) {
+                        best = loc;
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            return best;
+        } catch (SecurityException e) {
+            return null;
+        }
+    }
+
+    public void stopActiveSos() {
+        if (this.activeSosId == null) {
+            return;
+        }
+        stopSosLocationTracking();
+        List<PrefsManager.TrustedSosPeer> trusted = app.prefs.getTrustedSosPeers();
+        String safeText = "✅ I am safe now. Emergency SOS ended.";
+        for (PrefsManager.TrustedSosPeer tp : trusted) {
+            if (!tp.nodeId.equals(app.prefs.getNodeId())) {
+                try {
+                    sendTextMessage("dm:" + tp.nodeId, safeText, null);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        ChatMessage note = new ChatMessage();
+        note.id = MeshPacket.generateId() + "_safe";
+        note.conversationId = "ch:emergency";
+        note.senderId = app.prefs.getNodeId();
+        note.senderName = app.prefs.getNickname();
+        note.text = safeText;
+        note.kind = ChatMessage.KIND_TEXT;
+        note.timestamp = System.currentTimeMillis();
+        note.outgoing = true;
+        note.status = ChatMessage.STATUS_SENT;
+        app.db.saveMessage(note);
+        notifyMessageReceived(note);
+
+        this.activeSosId = null;
+        this.activeSosStartedAt = 0L;
+        this.activeSosTrustedSentCount = 0;
+        notifyStatusChanged();
+    }
+
+    private void startSosLocationTracking() {
+        stopSosLocationTracking();
+        if (!app.prefs.isSosShareLocationEnabled()) {
+            return;
+        }
+        if (app.checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") != 0
+                && app.checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION") != 0) {
+            return;
+        }
+        mainHandler.post(() -> {
+            if (this.activeSosId == null) {
+                return;
+            }
+            try {
+                LocationManager lm = (LocationManager) app.getSystemService(Context.LOCATION_SERVICE);
+                if (lm == null) {
+                    return;
+                }
+                LocationListener listener = new LocationListener() {
+                    @Override
+                    public void onLocationChanged(Location loc) {
+                        handleLiveSosLocation(loc);
+                    }
+
+                    @Override
+                    public void onStatusChanged(String provider, int status, Bundle extras) {
+                    }
+
+                    @Override
+                    public void onProviderEnabled(String provider) {
+                    }
+
+                    @Override
+                    public void onProviderDisabled(String provider) {
+                    }
+                };
+                this.sosLocListener = listener;
+                if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                    lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 15_000L, 10.0f, listener, Looper.getMainLooper());
+                }
+                if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                    lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 15_000L, 10.0f, listener, Looper.getMainLooper());
+                }
+                relayHandler.postDelayed(this.sosExpiryRunnable, SOS_LIVE_DURATION_MS);
+            } catch (Exception e) {
+                Log.w(TAG, "SOS GPS tracking unavailable: " + e.getMessage());
+            }
+        });
+    }
+
+    private void stopSosLocationTracking() {
+        relayHandler.removeCallbacks(this.sosExpiryRunnable);
+        LocationListener listener = this.sosLocListener;
+        this.sosLocListener = null;
+        if (listener != null) {
+            mainHandler.post(() -> {
+                try {
+                    LocationManager lm = (LocationManager) app.getSystemService(Context.LOCATION_SERVICE);
+                    if (lm != null) {
+                        lm.removeUpdates(listener);
+                    }
+                } catch (Exception ignored) {
+                }
+            });
+        }
+    }
+
+    private void handleLiveSosLocation(Location loc) {
+        if (loc == null || this.activeSosId == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - this.activeSosStartedAt > SOS_LIVE_DURATION_MS) {
+            stopActiveSos();
+            return;
+        }
+        boolean movedEnough = true;
+        if (this.hasSosLocation) {
+            float[] dist = new float[1];
+            Location.distanceBetween(this.lastSosLat, this.lastSosLon, loc.getLatitude(), loc.getLongitude(), dist);
+            movedEnough = dist[0] >= 25.0f;
+        }
+        boolean shouldSend = !this.hasSosLocation || movedEnough || (now - this.lastSosLocSentAt >= SOS_LIVE_INTERVAL_MS);
+        this.lastSosLat = loc.getLatitude();
+        this.lastSosLon = loc.getLongitude();
+        this.lastSosAcc = loc.getAccuracy();
+        this.hasSosLocation = true;
+        if (!shouldSend) {
+            return;
+        }
+        this.lastSosLocSentAt = now;
+        for (PrefsManager.TrustedSosPeer tp : app.prefs.getTrustedSosPeers()) {
+            if (!tp.nodeId.equals(app.prefs.getNodeId())) {
+                try {
+                    sendLocationPin("dm:" + tp.nodeId, this.lastSosLat, this.lastSosLon, this.lastSosAcc);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        notifyStatusChanged();
     }
 
     public List<Peer> getPendingRequestPeers() {
@@ -752,12 +972,47 @@ public class MeshRouter {
     }
 
     public ChatMessage sendSos(String note) {
+        Location loc = app.prefs.isSosShareLocationEnabled() ? getBestLastKnownLocation() : null;
+        if (loc != null) {
+            return sendSos(note, loc.getLatitude(), loc.getLongitude(), loc.getAccuracy());
+        }
+        return sendSos(note, null, null, null);
+    }
+
+    public ChatMessage sendSos(String note, Double lat, Double lon, Float accuracy) {
         String myId = app.prefs.getNodeId();
         String myName = app.prefs.getNickname();
-        String body = (note == null || note.trim().isEmpty())
-                ? "EMERGENCY SOS! Need help nearby."
+        String baseText = (note == null || note.trim().isEmpty())
+                ? "EMERGENCY SOS! Need help right now."
                 : "SOS: " + note.trim();
+        this.activeSosBaseText = baseText;
 
+        String extraJson = "";
+        StringBuilder bodySb = new StringBuilder(baseText);
+        if (lat != null && lon != null) {
+            float accVal = accuracy == null ? 0.0f : accuracy;
+            this.lastSosLat = lat;
+            this.lastSosLon = lon;
+            this.lastSosAcc = accVal;
+            this.hasSosLocation = true;
+            this.lastSosLocSentAt = System.currentTimeMillis();
+            String coords = String.format(Locale.US, "%.5f,%.5f", lat, lon);
+            bodySb.append("\n📍 GPS: ").append(coords).append(" (±").append(Math.round(accVal)).append("m)");
+            bodySb.append("\nhttps://maps.google.com/?q=").append(coords);
+            try {
+                JSONObject x = new JSONObject();
+                x.put("loc", coords);
+                x.put("acc", Math.round(accVal));
+                x.put("live", true);
+                extraJson = x.toString();
+            } catch (Exception ignored) {
+            }
+        } else {
+            this.hasSosLocation = false;
+        }
+        String body = bodySb.toString();
+
+        // 1. Broadcast SOS to 15+ nearby devices (BLE + LAN + Tor)
         MeshPacket pkt = new MeshPacket();
         pkt.type = MeshPacket.TYPE_SOS;
         pkt.originId = myId;
@@ -766,6 +1021,7 @@ public class MeshRouter {
         pkt.channel = "nearby";
         pkt.ttl = MeshPacket.SOS_TTL;
         pkt.payload = body;
+        pkt.extra = extraJson;
         signPacket(pkt);
 
         ChatMessage m1 = new ChatMessage();
@@ -794,12 +1050,62 @@ public class MeshRouter {
         app.db.saveMessage(m2);
 
         this.activeSosId = pkt.packetId;
+        this.activeSosStartedAt = System.currentTimeMillis();
         this.sosAckPeers.put(pkt.packetId, ConcurrentHashMap.newKeySet());
-        this.sosAckCreatedAt.put(pkt.packetId, System.currentTimeMillis());
+        this.sosAckCreatedAt.put(pkt.packetId, this.activeSosStartedAt);
 
         markSeenAndBroadcast(pkt, null);
         String json = pkt.toJsonString();
-        relayHandler.postDelayed(() -> broadcastRaw(json, null), 2500L);
+        relayHandler.postDelayed(() -> {
+            if (isSosActive()) {
+                broadcastPacket(pkt, json, null);
+            }
+        }, 2500L);
+
+        // 2. Direct priority SOS alert to Trusted DoomChat Peers (works Online via Tor + Offline via Mesh + outbox queue)
+        int trustedSent = 0;
+        for (PrefsManager.TrustedSosPeer tp : app.prefs.getTrustedSosPeers()) {
+            if (tp.nodeId.equals(myId)) {
+                continue;
+            }
+            MeshPacket dpkt = new MeshPacket();
+            dpkt.type = MeshPacket.TYPE_SOS;
+            dpkt.originId = myId;
+            dpkt.originName = myName;
+            dpkt.targetId = tp.nodeId;
+            dpkt.channel = "dm";
+            dpkt.ttl = MeshPacket.SOS_TTL;
+            dpkt.payload = body;
+            dpkt.extra = extraJson;
+            signPacket(dpkt);
+
+            ChatMessage dm = new ChatMessage();
+            dm.id = dpkt.packetId;
+            dm.conversationId = "dm:" + tp.nodeId;
+            dm.senderId = myId;
+            dm.senderName = myName;
+            dm.text = body;
+            dm.kind = ChatMessage.KIND_SOS;
+            dm.timestamp = dpkt.timestamp;
+            dm.outgoing = true;
+            dm.status = ChatMessage.STATUS_SENT;
+            app.db.saveMessage(dm);
+            notifyMessageReceived(dm);
+
+            // Queue in outbox when peer isn't immediately reachable online so Tor reconnect delivers it
+            Peer known = getPeer(tp.nodeId);
+            boolean hasOnion = known != null && known.onionAddress != null && !known.onionAddress.isEmpty();
+            if (getOnlinePeerCount() == 0 || (hasOnion && !isTorActive())) {
+                app.db.enqueueOutbox(dpkt.packetId, tp.nodeId, dpkt.toJsonString());
+            }
+            markSeenAndBroadcast(dpkt, null);
+            trustedSent++;
+        }
+        this.activeSosTrustedSentCount = trustedSent;
+
+        // 3. Start live GPS location updates (up to 15 min) for trusted peers
+        startSosLocationTracking();
+        notifyStatusChanged();
         return m1;
     }
 
@@ -1593,9 +1899,14 @@ public class MeshRouter {
     }
 
     private void handleSosMessage(MeshPacket pkt) {
+        String myId = app.prefs.getNodeId();
+        boolean isDirect = myId.equals(pkt.targetId);
+        String primaryConv = isDirect ? ("dm:" + pkt.originId) : "nearby";
+        String notifTitle = isDirect ? ("TRUSTED CIRCLE • " + pkt.originName) : pkt.originName;
+
         ChatMessage m1 = new ChatMessage();
         m1.id = pkt.packetId;
-        m1.conversationId = "nearby";
+        m1.conversationId = primaryConv;
         m1.senderId = pkt.originId;
         m1.senderName = pkt.originName;
         m1.text = pkt.payload;
@@ -1605,7 +1916,7 @@ public class MeshRouter {
         m1.hopCount = pkt.hopCount;
         m1.status = ChatMessage.STATUS_DELIVERED;
         app.db.saveMessage(m1);
-        app.db.incrementUnread("nearby");
+        app.db.incrementUnread(primaryConv);
 
         ChatMessage m2 = new ChatMessage();
         m2.id = pkt.packetId + "_em";
@@ -1621,11 +1932,11 @@ public class MeshRouter {
         app.db.saveMessage(m2);
 
         notifyMessageReceived(m1);
-        app.notifications.showMessageNotification("nearby", pkt.originName, pkt.payload, false, true);
+        app.notifications.showMessageNotification(primaryConv, notifTitle, pkt.payload, false, true);
 
         MeshPacket ack = new MeshPacket();
         ack.type = MeshPacket.TYPE_SOS_ACK;
-        ack.originId = app.prefs.getNodeId();
+        ack.originId = myId;
         ack.originName = app.prefs.getNickname();
         ack.targetId = pkt.originId;
         ack.channel = "dm";
@@ -1920,16 +2231,28 @@ public class MeshRouter {
             return;
         }
 
-        // 2. SOS always uses every available transport (Tor + BLE + LAN)
+        // 2. SOS always uses every available transport (Tor + BLE + LAN) and bypasses blocks
         if (isSos) {
-            if (lanTransport != null && app.prefs.isLanEnabled()) {
-                lanTransport.broadcastPacket(json, excludeAddr);
+            if (isTargeted) {
+                Peer targetPeer = getPeer(pkt.targetId);
+                String onion = targetPeer != null ? TorMeshTransport.normalizeOnionAddress(targetPeer.onionAddress) : null;
+                if (torActive && onion != null) {
+                    this.torTransport.sendToOnion(onion, json, () -> {
+                        if (MeshPacket.TYPE_SOS.equals(pkt.type)) {
+                            app.db.enqueueOutbox(pkt.packetId, pkt.targetId, json);
+                        }
+                    });
+                }
+            } else if (torActive) {
+                broadcastOverTorPeers(json, true);
             }
-            if (bleTransport != null && app.prefs.isBleEnabled()) {
-                bleTransport.broadcastPacket(json, excludeAddr);
-            }
-            if (torActive) {
-                broadcastOverTorPeers(json);
+            if (!"ONLINE".equals(mode)) {
+                if (lanTransport != null && app.prefs.isLanEnabled()) {
+                    lanTransport.broadcastPacket(json, excludeAddr);
+                }
+                if (bleTransport != null && app.prefs.isBleEnabled()) {
+                    bleTransport.broadcastPacket(json, excludeAddr);
+                }
             }
             return;
         }
@@ -1952,11 +2275,15 @@ public class MeshRouter {
     }
 
     private void broadcastOverTorPeers(String json) {
+        broadcastOverTorPeers(json, false);
+    }
+
+    private void broadcastOverTorPeers(String json, boolean includeBlocked) {
         if (this.torTransport == null || !this.torTransport.isTorActive()) {
             return;
         }
         for (Peer p : this.livePeers.values()) {
-            if (p.blocked || p.onionAddress == null || p.onionAddress.isEmpty()) {
+            if ((!includeBlocked && p.blocked) || p.onionAddress == null || p.onionAddress.isEmpty()) {
                 continue;
             }
             this.torTransport.sendToOnion(p.onionAddress, json, null);

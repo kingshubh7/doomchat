@@ -8,10 +8,14 @@ import com.jarvis.meshchat.crypto.CryptoManager;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * SharedPreferences storage hardened with:
@@ -494,5 +498,192 @@ public class PrefsManager {
 
     public void setAcceptedTerms(boolean accepted) {
         this.sp.edit().putBoolean("accepted_ugc_terms_v1", accepted).apply();
+    }
+
+    // --- Emergency SOS Trusted Circle & Settings ---
+
+    public static final int MAX_TRUSTED_SOS_ITEMS = 5;
+
+    public static class TrustedSosPeer {
+        public final String nodeId;
+        public final String name;
+
+        public TrustedSosPeer(String nodeId, String name) {
+            this.nodeId = nodeId == null ? "" : nodeId.trim();
+            this.name = (name == null || name.trim().isEmpty()) ? this.nodeId : name.trim();
+        }
+    }
+
+    public static class TrustedSosPhone {
+        public final String name;
+        public final String phone;
+
+        public TrustedSosPhone(String name, String phone) {
+            this.phone = phone == null ? "" : phone.trim();
+            this.name = (name == null || name.trim().isEmpty()) ? this.phone : name.trim();
+        }
+    }
+
+    public boolean isSosShareLocationEnabled() {
+        return this.sp.getBoolean("sos_share_loc", true);
+    }
+
+    public void setSosShareLocationEnabled(boolean enabled) {
+        this.sp.edit().putBoolean("sos_share_loc", enabled).apply();
+    }
+
+    public String getSosEmergencyNumber() {
+        String num = this.sp.getString("sos_helpline", "112").trim();
+        return num.isEmpty() ? "112" : num;
+    }
+
+    public void setSosEmergencyNumber(String number) {
+        String cleaned = number == null ? "" : number.replaceAll("[^0-9+*#]", "").trim();
+        this.sp.edit().putString("sos_helpline", cleaned.isEmpty() ? "112" : cleaned).apply();
+    }
+
+    public List<TrustedSosPeer> getTrustedSosPeers() {
+        List<TrustedSosPeer> out = new ArrayList<>();
+        String raw = this.sp.getString("sos_trusted_peers", "[]");
+        try {
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) {
+                    continue;
+                }
+                String id = o.optString("id", "").trim();
+                String name = o.optString("name", id).trim();
+                if (!id.isEmpty()) {
+                    out.add(new TrustedSosPeer(id, name));
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    public boolean isTrustedSosPeer(String nodeId) {
+        if (nodeId == null || nodeId.isEmpty()) {
+            return false;
+        }
+        for (TrustedSosPeer p : getTrustedSosPeers()) {
+            if (nodeId.equals(p.nodeId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean addTrustedSosPeer(String nodeId, String name) {
+        if (nodeId == null || nodeId.trim().isEmpty()) {
+            return false;
+        }
+        String id = nodeId.trim();
+        List<TrustedSosPeer> list = getTrustedSosPeers();
+        for (int i = 0; i < list.size(); i++) {
+            if (id.equals(list.get(i).nodeId)) {
+                list.set(i, new TrustedSosPeer(id, name));
+                saveTrustedSosPeers(list);
+                return true;
+            }
+        }
+        if (list.size() >= MAX_TRUSTED_SOS_ITEMS) {
+            return false;
+        }
+        list.add(new TrustedSosPeer(id, name));
+        saveTrustedSosPeers(list);
+        return true;
+    }
+
+    public void removeTrustedSosPeer(String nodeId) {
+        if (nodeId == null) {
+            return;
+        }
+        List<TrustedSosPeer> list = getTrustedSosPeers();
+        list.removeIf(p -> nodeId.equals(p.nodeId));
+        saveTrustedSosPeers(list);
+    }
+
+    private void saveTrustedSosPeers(List<TrustedSosPeer> list) {
+        JSONArray arr = new JSONArray();
+        for (TrustedSosPeer p : list) {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("id", p.nodeId);
+                o.put("name", p.name);
+                arr.put(o);
+            } catch (Exception ignored) {
+            }
+        }
+        this.sp.edit().putString("sos_trusted_peers", arr.toString()).apply();
+    }
+
+    public List<TrustedSosPhone> getTrustedSosPhones() {
+        List<TrustedSosPhone> out = new ArrayList<>();
+        String raw = this.sp.getString("sos_trusted_phones", "[]");
+        try {
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) {
+                    continue;
+                }
+                String phone = o.optString("phone", "").trim();
+                String name = o.optString("name", phone).trim();
+                if (!phone.isEmpty()) {
+                    out.add(new TrustedSosPhone(name, phone));
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    public boolean addTrustedSosPhone(String name, String phone) {
+        if (phone == null) {
+            return false;
+        }
+        String cleaned = phone.replaceAll("[^0-9+]", "").trim();
+        if (cleaned.length() < 3) {
+            return false;
+        }
+        List<TrustedSosPhone> list = getTrustedSosPhones();
+        for (int i = 0; i < list.size(); i++) {
+            if (cleaned.equals(list.get(i).phone)) {
+                list.set(i, new TrustedSosPhone(name, cleaned));
+                saveTrustedSosPhones(list);
+                return true;
+            }
+        }
+        if (list.size() >= MAX_TRUSTED_SOS_ITEMS) {
+            return false;
+        }
+        list.add(new TrustedSosPhone(name, cleaned));
+        saveTrustedSosPhones(list);
+        return true;
+    }
+
+    public void removeTrustedSosPhone(String phone) {
+        if (phone == null) {
+            return;
+        }
+        List<TrustedSosPhone> list = getTrustedSosPhones();
+        list.removeIf(p -> phone.equals(p.phone));
+        saveTrustedSosPhones(list);
+    }
+
+    private void saveTrustedSosPhones(List<TrustedSosPhone> list) {
+        JSONArray arr = new JSONArray();
+        for (TrustedSosPhone p : list) {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("name", p.name);
+                o.put("phone", p.phone);
+                arr.put(o);
+            } catch (Exception ignored) {
+            }
+        }
+        this.sp.edit().putString("sos_trusted_phones", arr.toString()).apply();
     }
 }
