@@ -9,6 +9,8 @@ import com.jarvis.meshchat.crypto.CryptoManager;
 import com.jarvis.meshchat.model.Channel;
 import com.jarvis.meshchat.model.ChatMessage;
 import com.jarvis.meshchat.model.Peer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -23,8 +25,19 @@ import java.util.List;
  */
 public class MeshDatabase extends SQLiteOpenHelper {
     private static final String DB_NAME = "meshchat.db";
-    private static final int DB_VERSION = 5;
+    private static final int DB_VERSION = 6;
     private static final String COL_CONV_ID = "conv_id";
+
+    public static class InviteToken {
+        public String tokenHash;
+        public String label;
+        public long createdAt;
+        public long expiresAt;
+        public boolean oneTime;
+        public int usedCount;
+        public String usedBy;
+        public boolean revoked;
+    }
 
     public MeshDatabase(Context context) {
         super(context, DB_NAME, null, DB_VERSION);
@@ -39,6 +52,7 @@ public class MeshDatabase extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE unread (conv_id TEXT PRIMARY KEY,count INTEGER DEFAULT 0)");
         db.execSQL("CREATE TABLE outbox (packet_id TEXT PRIMARY KEY,target_id TEXT,packet_json TEXT NOT NULL,created_at INTEGER)");
         db.execSQL("CREATE TABLE safety_reports (id TEXT PRIMARY KEY,peer_id TEXT,peer_name TEXT,conv_id TEXT,message_id TEXT,reason TEXT,snippet TEXT,created_at INTEGER)");
+        db.execSQL("CREATE TABLE invite_tokens (token_hash TEXT PRIMARY KEY,label TEXT,created_at INTEGER,expires_at INTEGER DEFAULT 0,one_time INTEGER DEFAULT 1,used_count INTEGER DEFAULT 0,used_by TEXT DEFAULT '',revoked INTEGER DEFAULT 0)");
         insertDefaultChannel(db, "general", "Open nearby group chat");
         insertDefaultChannel(db, "emergency", "SOS & safety coordination");
         insertDefaultChannel(db, "friends", "Hangout channel");
@@ -71,6 +85,9 @@ public class MeshDatabase extends SQLiteOpenHelper {
         }
         if (oldVersion < 5) {
             tryExec(db, "CREATE TABLE IF NOT EXISTS safety_reports (id TEXT PRIMARY KEY,peer_id TEXT,peer_name TEXT,conv_id TEXT,message_id TEXT,reason TEXT,snippet TEXT,created_at INTEGER)");
+        }
+        if (oldVersion < 6) {
+            tryExec(db, "CREATE TABLE IF NOT EXISTS invite_tokens (token_hash TEXT PRIMARY KEY,label TEXT,created_at INTEGER,expires_at INTEGER DEFAULT 0,one_time INTEGER DEFAULT 1,used_count INTEGER DEFAULT 0,used_by TEXT DEFAULT '',revoked INTEGER DEFAULT 0)");
         }
     }
 
@@ -499,6 +516,114 @@ public class MeshDatabase extends SQLiteOpenHelper {
         getWritableDatabase().delete("safety_reports", null, null);
     }
 
+    public static String sha256Hex(String raw) {
+        try {
+            byte[] d = MessageDigest.getInstance("SHA-256")
+                    .digest((raw == null ? "" : raw).getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(d.length * 2);
+            for (byte b : d) {
+                sb.append(String.format("%02x", b & 0xFF));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    public synchronized void saveInviteToken(String rawToken, String label, long expiresAt, boolean oneTime) {
+        String hash = sha256Hex(rawToken);
+        if (hash.isEmpty()) {
+            return;
+        }
+        ContentValues cv = new ContentValues();
+        cv.put("token_hash", hash);
+        cv.put("label", label == null ? "" : label);
+        cv.put("created_at", System.currentTimeMillis());
+        cv.put("expires_at", Math.max(0L, expiresAt));
+        cv.put("one_time", oneTime ? 1 : 0);
+        cv.put("used_count", 0);
+        cv.put("used_by", "");
+        cv.put("revoked", 0);
+        getWritableDatabase().insertWithOnConflict("invite_tokens", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    /** Atomically validates and consumes an invite token (marks one-time tokens as used). */
+    public synchronized boolean consumeInviteToken(String rawToken, String peerId) {
+        String hash = sha256Hex(rawToken == null ? "" : rawToken.trim());
+        if (hash.isEmpty()) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        SQLiteDatabase db = getWritableDatabase();
+        try (Cursor c = db.rawQuery(
+                "SELECT expires_at, one_time, used_count, revoked FROM invite_tokens WHERE token_hash=?",
+                new String[]{hash})) {
+            if (!c.moveToFirst()) {
+                return false;
+            }
+            long expiresAt = c.getLong(0);
+            boolean oneTime = c.getInt(1) == 1;
+            int usedCount = c.getInt(2);
+            boolean revoked = c.getInt(3) == 1;
+            if (revoked) {
+                return false;
+            }
+            if (expiresAt > 0L && now > expiresAt) {
+                return false;
+            }
+            if (oneTime && usedCount > 0) {
+                return false;
+            }
+            ContentValues cv = new ContentValues();
+            cv.put("used_count", usedCount + 1);
+            cv.put("used_by", peerId == null ? "" : peerId);
+            db.update("invite_tokens", cv, "token_hash=?", new String[]{hash});
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public synchronized List<InviteToken> getActiveInviteTokens() {
+        List<InviteToken> out = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT token_hash, label, created_at, expires_at, one_time, used_count, used_by, revoked "
+                        + "FROM invite_tokens WHERE revoked=0 ORDER BY created_at DESC",
+                null)) {
+            while (c.moveToNext()) {
+                InviteToken it = new InviteToken();
+                it.tokenHash = c.getString(0);
+                it.label = c.getString(1);
+                it.createdAt = c.getLong(2);
+                it.expiresAt = c.getLong(3);
+                it.oneTime = c.getInt(4) == 1;
+                it.usedCount = c.getInt(5);
+                it.usedBy = c.getString(6);
+                it.revoked = c.getInt(7) == 1;
+                boolean expired = it.expiresAt > 0L && now > it.expiresAt;
+                boolean exhausted = it.oneTime && it.usedCount > 0;
+                if (!expired && !exhausted) {
+                    out.add(it);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    public synchronized void revokeInviteToken(String tokenHash) {
+        ContentValues cv = new ContentValues();
+        cv.put("revoked", 1);
+        getWritableDatabase().update("invite_tokens", cv, "token_hash=?", new String[]{tokenHash});
+    }
+
+    public synchronized void revokeAllInviteTokens() {
+        ContentValues cv = new ContentValues();
+        cv.put("revoked", 1);
+        getWritableDatabase().update("invite_tokens", cv, "revoked=0", null);
+    }
+
     public synchronized void wipeAllData() {
         SQLiteDatabase db = getWritableDatabase();
         db.delete("messages", null, null);
@@ -506,6 +631,7 @@ public class MeshDatabase extends SQLiteOpenHelper {
         db.delete("unread", null, null);
         db.delete("outbox", null, null);
         db.delete("safety_reports", null, null);
+        db.delete("invite_tokens", null, null);
         db.delete("channels", null, null);
         insertDefaultChannel(db, "general", "Open nearby group chat");
         insertDefaultChannel(db, "emergency", "SOS & safety coordination");

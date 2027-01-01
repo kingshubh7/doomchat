@@ -25,6 +25,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import com.jarvis.meshchat.MeshApp;
 import com.jarvis.meshchat.call.WalkieTalkieEngine;
+import com.jarvis.meshchat.data.MeshDatabase;
 import com.jarvis.meshchat.mesh.MeshRouter;
 import com.jarvis.meshchat.mesh.MeshService;
 import com.jarvis.meshchat.mesh.TorMeshTransport;
@@ -1312,9 +1313,14 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         setOnionBtn.setOnClickListener(view2 -> showSetMyOnionDialog());
         hybridCard.addView(setOnionBtn);
         addSpacer(hybridCard, 8);
-        Button copyInviteBtn = styledButton(Lang.tr("Copy My Online Invite Link", "अपना ऑनलाइन इनवाइट कॉपी करें"), this.theme.surface, this.theme.textPrimary);
-        copyInviteBtn.setOnClickListener(view2 -> copyMyOnionInvite());
+        Button copyInviteBtn = styledButton(Lang.tr("Create Invite Link (One-Time / Expiring)", "इनवाइट लिंक बनाएँ (वन-टाइम / एक्सपायरिंग)"), this.theme.surface, this.theme.textPrimary);
+        copyInviteBtn.setOnClickListener(view2 -> showCreateInviteDialog());
         hybridCard.addView(copyInviteBtn);
+        addSpacer(hybridCard, 8);
+        int activeInvCount = this.app.db.getActiveInviteTokens().size();
+        Button manageInvBtn = styledButton(Lang.tr("Manage Active Invites (" + activeInvCount + ")", "सक्रिय इनवाइट प्रबंधित करें (" + activeInvCount + ")"), this.theme.surface, this.theme.textPrimary);
+        manageInvBtn.setOnClickListener(view2 -> showManageInvitesDialog());
+        hybridCard.addView(manageInvBtn);
         addSpacer(hybridCard, 8);
         Button addPeerBtn = styledButton(Lang.tr("Add Online Peer (.onion Invite)", "ऑनलाइन पीयर जोड़ें (.onion इनवाइट)"), this.theme.surface, this.theme.textPrimary);
         addPeerBtn.setOnClickListener(view2 -> showAddOnlinePeerDialog());
@@ -2312,17 +2318,97 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
                 .show();
     }
 
-    private void copyMyOnionInvite() {
-        String invite = this.app.router.buildMyOnionInvite();
-        if (invite == null) {
+    private void showCreateInviteDialog() {
+        String myOnion = TorMeshTransport.normalizeOnionAddress(this.app.prefs.getMyOnionAddress());
+        if (myOnion == null) {
             Toast.makeText(this, Lang.tr("Set your .onion address first!", "पहले अपना .onion पता सेट करें!"), 1).show();
             return;
         }
-        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        if (cm != null) {
-            cm.setPrimaryClip(ClipData.newPlainText("DoomChat Online Invite", invite));
-            Toast.makeText(this, Lang.tr("Online invite copied!", "ऑनलाइन इनवाइट कॉपी हो गया!"), 0).show();
+        String[] options = new String[]{
+                Lang.tr("One-Time • Expires in 1 hour", "वन-टाइम • 1 घंटे में एक्सपायर"),
+                Lang.tr("One-Time • Expires in 24 hours (Recommended)", "वन-टाइम • 24 घंटे में एक्सपायर (सुझाया गया)"),
+                Lang.tr("One-Time • Expires in 7 days", "वन-टाइम • 7 दिन में एक्सपायर"),
+                Lang.tr("Reusable • Expires in 24 hours", "दोबारा उपयोग • 24 घंटे में एक्सपायर"),
+                Lang.tr("Reusable • Permanent (Never expires)", "दोबारा उपयोग • स्थायी (कभी एक्सपायर नहीं)")
+        };
+        long[] ttls = new long[]{3_600_000L, 86_400_000L, 604_800_000L, 86_400_000L, 0L};
+        boolean[] oneTimes = new boolean[]{true, true, true, false, false};
+        String[] labels = new String[]{"1-time (1h)", "1-time (24h)", "1-time (7d)", "Reusable (24h)", "Permanent"};
+        new AlertDialog.Builder(this)
+                .setTitle(Lang.tr("Create Online Invite Link", "ऑनलाइन इनवाइट लिंक बनाएँ"))
+                .setItems(options, (d, which) -> {
+                    String invite = this.app.router.buildMyOnionInvite(ttls[which], oneTimes[which], labels[which]);
+                    if (invite == null) {
+                        Toast.makeText(this, Lang.tr("Set your .onion address first!", "पहले अपना .onion पता सेट करें!"), 1).show();
+                        return;
+                    }
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("DoomChat Online Invite", invite));
+                    }
+                    new AlertDialog.Builder(this)
+                            .setTitle(Lang.tr("Invite Ready & Copied", "इनवाइट तैयार और कॉपी हो गया"))
+                            .setMessage(labels[which]
+                                    + (oneTimes[which]
+                                            ? Lang.tr("\n\nBurns automatically after the first peer joins. Revoke anytime in Manage Active Invites.",
+                                                      "\n\nपहले पीयर के जुड़ते ही अपने-आप बंद हो जाएगा। कभी भी Manage Active Invites से रद्द कर सकते हैं।")
+                                            : Lang.tr("\n\nCan be used by multiple peers until it expires or is revoked.",
+                                                      "\n\nएक्सपायर या रद्द होने तक कई पीयर्स जुड़ सकते हैं।"))
+                                    + "\n\n" + invite)
+                            .setPositiveButton(Lang.tr("Share", "शेयर करें"), (d2, w2) -> {
+                                Intent send = new Intent(Intent.ACTION_SEND);
+                                send.setType("text/plain");
+                                send.putExtra(Intent.EXTRA_TEXT, invite);
+                                startActivity(Intent.createChooser(send, Lang.tr("Share DoomChat Invite", "DoomChat इनवाइट शेयर करें")));
+                            })
+                            .setNegativeButton(Lang.tr("Done", "हो गया"), null)
+                            .show();
+                    renderTab(3);
+                })
+                .setNegativeButton(Lang.tr("Cancel", "रद्द करें"), null)
+                .show();
+    }
+
+    private void showManageInvitesDialog() {
+        List<MeshDatabase.InviteToken> active = this.app.db.getActiveInviteTokens();
+        if (active.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle(Lang.tr("Active Invites", "सक्रिय इनवाइट"))
+                    .setMessage(Lang.tr("No active one-time or expiring invite links.", "कोई सक्रिय वन-टाइम या एक्सपायरिंग इनवाइट लिंक नहीं है।"))
+                    .setPositiveButton("OK", null)
+                    .show();
+            return;
         }
+        String[] rows = new String[active.size()];
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < active.size(); i++) {
+            MeshDatabase.InviteToken it = active.get(i);
+            String expTxt;
+            if (it.expiresAt <= 0L) {
+                expTxt = Lang.tr("No expiry", "कोई एक्सपायरी नहीं");
+            } else {
+                long mins = Math.max(1L, (it.expiresAt - now) / 60_000L);
+                expTxt = mins >= 60L ? ((mins / 60L) + "h left") : (mins + "m left");
+            }
+            rows[i] = (it.oneTime ? "1-Time" : "Reusable")
+                    + " • " + expTxt
+                    + " • " + (it.tokenHash.length() >= 8 ? it.tokenHash.substring(0, 8) : it.tokenHash)
+                    + (it.usedCount > 0 ? " (used " + it.usedCount + "x)" : "");
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(Lang.tr("Active Invites (tap to revoke)", "सक्रिय इनवाइट (रद्द करने हेतु टैप करें)"))
+                .setItems(rows, (d, which) -> {
+                    this.app.db.revokeInviteToken(active.get(which).tokenHash);
+                    Toast.makeText(this, Lang.tr("Invite revoked!", "इनवाइट रद्द कर दिया गया!"), 0).show();
+                    renderTab(3);
+                })
+                .setNeutralButton(Lang.tr("Revoke All", "सभी रद्द करें"), (d, w) -> {
+                    this.app.db.revokeAllInviteTokens();
+                    Toast.makeText(this, Lang.tr("All invites revoked!", "सभी इनवाइट रद्द हो गए!"), 0).show();
+                    renderTab(3);
+                })
+                .setNegativeButton(Lang.tr("Close", "बंद करें"), null)
+                .show();
     }
 
     private void showAddOnlinePeerDialog() {
@@ -2331,16 +2417,26 @@ public class MainActivity extends Activity implements MeshRouter.MeshListener {
         new AlertDialog.Builder(this)
                 .setTitle(Lang.tr("Add Online Peer (.onion)", "ऑनलाइन पीयर जोड़ें (.onion)"))
                 .setMessage(Lang.tr(
-                        "Paste your friend's DoomChat online invite link. Verify their safety fingerprint before sharing sensitive info.",
-                        "अपने दोस्त का DoomChat ऑनलाइन इनवाइट लिंक पेस्ट करें। संवेदनशील जानकारी से पहले सेफ़्टी फ़िंगरप्रिंट ज़रूर मिलाएँ।"))
+                        "Paste your friend's DoomChat online invite link (supports one-time & expiring links). Verify their safety fingerprint before sharing sensitive info.",
+                        "अपने दोस्त का DoomChat ऑनलाइन इनवाइट लिंक पेस्ट करें (वन-टाइम व एक्सपायरिंग सपोर्टेड)। संवेदनशील जानकारी से पहले फ़िंगरप्रिंट ज़रूर मिलाएँ।"))
                 .setView(input)
                 .setPositiveButton(Lang.tr("Add Peer", "पीयर जोड़ें"), (d, w) -> {
-                    Peer p = this.app.router.addOrUpdateOnlinePeerFromInvite(input.getText().toString());
-                    if (p == null) {
-                        Toast.makeText(this, Lang.tr("Invalid invite or key mismatch!", "गलत इनवाइट या की मैच नहीं हुई!"), 1).show();
+                    MeshRouter.InviteResult res = this.app.router.addOrUpdateOnlinePeerFromInviteDetailed(input.getText().toString());
+                    if (res.peer == null) {
+                        String err = "EXPIRED".equals(res.error)
+                                ? Lang.tr("This invite link has expired!", "यह इनवाइट लिंक एक्सपायर हो गया है!")
+                                : ("KEY_MISMATCH".equals(res.error)
+                                        ? Lang.tr("Key mismatch — invite blocked for security!", "की मैच नहीं हुई — सुरक्षा हेतु रोका गया!")
+                                        : Lang.tr("Invalid invite link!", "गलत इनवाइट लिंक!"));
+                        Toast.makeText(this, err, 1).show();
                         return;
                     }
-                    Toast.makeText(this, Lang.tr("Added " + p.nickname + " (FP: " + p.fingerprint + ")", p.nickname + " जुड़ गया (FP: " + p.fingerprint + ")"), 1).show();
+                    String msg = res.claimQueued
+                            ? Lang.tr("Added " + res.peer.nickname + " — invite verification sent! (FP: " + res.peer.fingerprint + ")",
+                                      res.peer.nickname + " जुड़ गया — इनवाइट वेरिफ़िकेशन भेजा गया! (FP: " + res.peer.fingerprint + ")")
+                            : Lang.tr("Added " + res.peer.nickname + " (FP: " + res.peer.fingerprint + ")",
+                                      res.peer.nickname + " जुड़ गया (FP: " + res.peer.fingerprint + ")");
+                    Toast.makeText(this, msg, 1).show();
                     renderTab(3);
                 })
                 .setNegativeButton(Lang.tr("Cancel", "रद्द करें"), null)

@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
+import java.security.SecureRandom;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
@@ -210,37 +211,89 @@ public class MeshRouter {
         return count;
     }
 
+    private static final SecureRandom INVITE_RNG = new SecureRandom();
+
+    public static class InviteResult {
+        public Peer peer;
+        public String error; // null on success; "EXPIRED", "KEY_MISMATCH", "INVALID"
+        public boolean claimQueued;
+    }
+
     public String buildMyOnionInvite() {
+        return buildMyOnionInvite(0L, false, "Permanent");
+    }
+
+    /**
+     * Generates a DoomChat Tor invite link.
+     * When ttlMs > 0 or oneTime is true, attaches a 128-bit cryptographic token (stored hashed in SQLite)
+     * so peers presenting the link can be auto-verified & burned on first use without exposing a reusable pass.
+     */
+    public String buildMyOnionInvite(long ttlMs, boolean oneTime, String label) {
         String norm = TorMeshTransport.normalizeOnionAddress(app.prefs.getMyOnionAddress());
         if (norm == null) {
             return null;
         }
-        return new Uri.Builder()
+        Uri.Builder b = new Uri.Builder()
                 .scheme("doomchat")
                 .authority("onion")
                 .appendQueryParameter("id", app.prefs.getNodeId())
                 .appendQueryParameter("name", app.prefs.getNickname())
                 .appendQueryParameter("key", app.crypto.getPublicKeyBase64())
-                .appendQueryParameter("onion", norm)
-                .build()
-                .toString();
+                .appendQueryParameter("onion", norm);
+        if (ttlMs > 0L || oneTime) {
+            byte[] raw = new byte[16];
+            INVITE_RNG.nextBytes(raw);
+            StringBuilder tokSb = new StringBuilder(32);
+            for (byte x : raw) {
+                tokSb.append(String.format("%02x", x & 0xFF));
+            }
+            String token = tokSb.toString();
+            long expiresAt = ttlMs > 0L ? (System.currentTimeMillis() + ttlMs) : 0L;
+            app.db.saveInviteToken(token, label == null ? (oneTime ? "One-time" : "Expiring") : label, expiresAt, oneTime);
+            b.appendQueryParameter("tok", token);
+            b.appendQueryParameter("exp", String.valueOf(expiresAt));
+            b.appendQueryParameter("ot", oneTime ? "1" : "0");
+        }
+        return b.build().toString();
     }
 
     public Peer addOrUpdateOnlinePeerFromInvite(String inviteRaw) {
+        return addOrUpdateOnlinePeerFromInviteDetailed(inviteRaw).peer;
+    }
+
+    public InviteResult addOrUpdateOnlinePeerFromInviteDetailed(String inviteRaw) {
+        InviteResult res = new InviteResult();
         if (inviteRaw == null || inviteRaw.trim().isEmpty()) {
-            return null;
+            res.error = "INVALID";
+            return res;
         }
         try {
             Uri uri = Uri.parse(inviteRaw.trim());
             if (!"doomchat".equalsIgnoreCase(uri.getScheme()) || !"onion".equalsIgnoreCase(uri.getHost())) {
-                return null;
+                res.error = "INVALID";
+                return res;
             }
             String nodeId = uri.getQueryParameter("id");
             String name = uri.getQueryParameter("name");
             String key = uri.getQueryParameter("key");
             String onion = TorMeshTransport.normalizeOnionAddress(uri.getQueryParameter("onion"));
+            String tok = uri.getQueryParameter("tok");
+            String expStr = uri.getQueryParameter("exp");
             if (nodeId == null || nodeId.trim().isEmpty() || nodeId.trim().equals(app.prefs.getNodeId()) || onion == null) {
-                return null;
+                res.error = "INVALID";
+                return res;
+            }
+            if (expStr != null && !expStr.trim().isEmpty()) {
+                try {
+                    long exp = Long.parseLong(expStr.trim());
+                    if (exp > 0L && System.currentTimeMillis() > exp) {
+                        res.error = "EXPIRED";
+                        return res;
+                    }
+                } catch (NumberFormatException ignored) {
+                    res.error = "INVALID";
+                    return res;
+                }
             }
             nodeId = nodeId.trim();
             Peer peer = getPeer(nodeId);
@@ -258,7 +311,8 @@ public class MeshRouter {
                     peer.fingerprint = CryptoManager.fingerprintOf(cleanKey);
                 } else if (!peer.publicKey.equals(cleanKey)) {
                     Log.w(TAG, "Refused online invite key change for peer " + nodeId);
-                    return null;
+                    res.error = "KEY_MISMATCH";
+                    return res;
                 }
             }
             if (peer.transport == null || "RELAY".equals(peer.transport)) {
@@ -271,11 +325,40 @@ public class MeshRouter {
             notifyPeersChanged();
             if (isTorActive()) {
                 sendHelloBeaconToOnion(peer.onionAddress);
+                if (tok != null && !tok.trim().isEmpty()) {
+                    sendInviteClaim(peer.nodeId, tok.trim());
+                    res.claimQueued = true;
+                }
                 flushOutbox();
+            } else if (tok != null && !tok.trim().isEmpty()) {
+                sendInviteClaim(peer.nodeId, tok.trim());
+                res.claimQueued = true;
             }
-            return peer;
+            res.peer = peer;
+            return res;
         } catch (Exception e) {
-            return null;
+            res.error = "INVALID";
+            return res;
+        }
+    }
+
+    private void sendInviteClaim(String targetId, String rawToken) {
+        MeshPacket pkt = new MeshPacket();
+        pkt.type = MeshPacket.TYPE_AUTH_REQ;
+        pkt.originId = app.prefs.getNodeId();
+        pkt.originName = app.prefs.getNickname();
+        pkt.targetId = targetId;
+        pkt.channel = "dm";
+        pkt.ttl = 4;
+        pkt.extra = app.crypto.getPublicKeyBase64();
+        pkt.payload = "inv1|" + rawToken;
+        signPacket(pkt);
+        String json = pkt.toJsonString();
+        this.seenIds.add(pkt.packetId);
+        if (isTorActive()) {
+            broadcastPacket(pkt, json, null);
+        } else {
+            app.db.enqueueOutbox(pkt.packetId, targetId, json);
         }
     }
 
@@ -1199,6 +1282,12 @@ public class MeshRouter {
                         app.db.upsertPeer(p);
                         notifyPeersChanged();
                     }
+                    if ("INVITE_INVALID".equals(pkt.payload)) {
+                        app.notifications.showMessageNotification(
+                                "nearby", "Invite Rejected",
+                                pkt.originName + " rejected your invite (expired, used, or revoked).",
+                                false, false);
+                    }
                 }
                 break;
             case MeshPacket.TYPE_ACK:
@@ -1272,6 +1361,7 @@ public class MeshRouter {
     private void handleAuthReq(MeshPacket pkt) {
         String payload = pkt.payload == null ? "" : pkt.payload;
         boolean ok = false;
+        boolean isInvite = false;
         if (payload.startsWith("v2|")) {
             String[] parts = payload.split("\\|", 3);
             if (parts.length == 3) {
@@ -1281,12 +1371,50 @@ public class MeshRouter {
                 } catch (NumberFormatException ignored) {
                 }
             }
+        } else if (payload.startsWith("inv1|")) {
+            isInvite = true;
+            String rawTok = payload.substring(5).trim();
+            Peer known = getPeer(pkt.originId);
+            String verifyKey = (known != null && known.publicKey != null && !known.publicKey.isEmpty())
+                    ? known.publicKey : pkt.extra;
+            if (verifyKey != null && !verifyKey.isEmpty()
+                    && pkt.signature != null && !pkt.signature.isEmpty()
+                    && CryptoManager.verify(pkt.signingInput(), pkt.signature, verifyKey)) {
+                if (known != null && (known.publicKey == null || known.publicKey.isEmpty())) {
+                    known.publicKey = verifyKey;
+                    known.fingerprint = CryptoManager.fingerprintOf(verifyKey);
+                    livePeers.put(known.nodeId, known);
+                    app.db.upsertPeer(known);
+                }
+                ok = app.db.consumeInviteToken(rawTok, pkt.originId);
+            }
         }
         if (ok) {
             approvePeerRequest(pkt.originId);
+            if (isInvite) {
+                app.notifications.showMessageNotification(
+                        "dm:" + pkt.originId, "Invite Link Accepted",
+                        pkt.originName + " joined via your invite link.",
+                        false, false);
+            }
+        } else if (isInvite) {
+            sendAuthDenyReason(pkt.originId, "INVITE_INVALID");
         } else {
             denyPeerRequest(pkt.originId);
         }
+    }
+
+    private void sendAuthDenyReason(String peerId, String reason) {
+        MeshPacket pkt = new MeshPacket();
+        pkt.type = MeshPacket.TYPE_AUTH_DENY;
+        pkt.originId = app.prefs.getNodeId();
+        pkt.originName = app.prefs.getNickname();
+        pkt.targetId = peerId;
+        pkt.channel = "dm";
+        pkt.ttl = 4;
+        pkt.payload = reason;
+        signPacket(pkt);
+        markSeenAndBroadcast(pkt, null);
     }
 
     private static boolean isGatedPacketType(String type) {
@@ -1775,7 +1903,7 @@ public class MeshRouter {
             String onion = targetPeer != null ? TorMeshTransport.normalizeOnionAddress(targetPeer.onionAddress) : null;
             if (torActive && onion != null) {
                 boolean queued = this.torTransport.sendToOnion(onion, json, () -> {
-                    if (MeshPacket.TYPE_DM.equals(pkt.type)) {
+                    if (MeshPacket.TYPE_DM.equals(pkt.type) || MeshPacket.TYPE_AUTH_REQ.equals(pkt.type)) {
                         app.db.enqueueOutbox(pkt.packetId, pkt.targetId, json);
                     }
                     if ("AUTO".equals(mode)) {
